@@ -12,7 +12,7 @@ Each track works on its own first. When they are done, the software goes onto th
 team's ESP32 boards and we test the finished product together.
 
 The two tracks do not need to wait for each other, because they agree on one contract up front:
-the message names and message contents in `docs/ARCHITECTURE.md`. Hardware sends and receives
+the message names and message contents in `docs/CONTRACT.md`. Hardware sends and receives
 those messages. Software reads and sends the same messages. If both follow the contract,
 joining them is easy.
 

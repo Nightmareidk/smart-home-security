@@ -12,7 +12,7 @@
   Say in the group chat which part you are taking.
 - Make small commits with a clear message, for example "Add mold-risk alert rule".
 - Pull again before you push. If git says there is a conflict, ask before overwriting someone's work.
-- Changing a message name or its contents in `docs/ARCHITECTURE.md` affects the hardware team.
+- Changing a message name or its contents in `docs/CONTRACT.md` affects the hardware team.
   Tell them first.
 - Never commit passwords, Wi-Fi details or keys. They go in `.env` or `secrets.h`, which git ignores.
 

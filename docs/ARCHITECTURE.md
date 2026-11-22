@@ -4,7 +4,7 @@
 
 ```
  ESP32-CAM  --video-->  Laptop AI (YOLO, face)  --events-->  MQTT broker
- Door node (T-Display S3)  <---- MQTT ---->  Server (Flask + database)  <---->  App (web page)
+ Door node (T-Display S3)  <---- MQTT ---->  Server (FastAPI + database)  <---->  Phone app
  Plant node (C3 Super Mini)  <---- MQTT ---->        ^
                                                      |
  Jarvis (voice) -------------------------------------+
@@ -46,8 +46,8 @@ software teams, is in `docs/CONTRACT.md`.
 |---|---|
 | Boards | Arduino IDE, C++ |
 | Messages | Mosquitto (MQTT) |
-| Server | Python, Flask, SQLite |
-| App | A web page served by the server, updated live |
+| Server | Python, FastAPI, SQLite |
+| App | React Native phone app (Expo), updated live over a WebSocket |
 | Camera AI | Python, OpenCV, YOLO |
 | Faces | A Python face recognition library |
 | Jarvis | Whisper (speech to text), a language model, Piper (voice) |

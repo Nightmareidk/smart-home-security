@@ -38,7 +38,8 @@ warm area reaches the conditions where mold grows, and has a voice assistant cal
 
 ## Where to start
 
-Read `docs/ROADMAP.md` and `CONTRIBUTING.md`. Hardware and software are built separately
+**New here (person or assistant)? Read [`docs/PROJECT_GUIDE.md`](docs/PROJECT_GUIDE.md) first.** It explains the project, what is done, what to do next and the rules.
+Then read `docs/ROADMAP.md` and `CONTRIBUTING.md`. Hardware and software are built separately
 and joined at the end, using the message contract in `docs/CONTRACT.md`.
 
 ## Documents
