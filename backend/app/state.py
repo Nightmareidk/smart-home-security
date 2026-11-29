@@ -19,6 +19,7 @@ class HomeState:
 
     env: dict = field(default_factory=dict)
     soil: dict[int, float] = field(default_factory=dict)
+    soil_fresh: dict[int, float] = field(default_factory=dict)  # only the valid readings in the latest soil message
     fire: dict = field(default_factory=dict)
     door_locked: bool | None = None
     actuators: dict[str, bool | None] = field(default_factory=lambda: {n: None for n in ACTUATORS})
@@ -49,6 +50,7 @@ class HomeState:
         return True
 
     def apply_soil(self, data: dict, now: float) -> bool:
+        self.soil_fresh = {}
         plants = data.get("plants")
         if not isinstance(plants, list):
             return False
@@ -60,6 +62,7 @@ class HomeState:
             moisture = _num(p.get("moisture_pct"), 0, 100)
             if isinstance(pid, int) and not isinstance(pid, bool) and 0 <= pid < 100 and moisture is not None:
                 self.soil[pid] = moisture
+                self.soil_fresh[pid] = moisture
                 accepted = True
         if accepted:
             self.updated_at = now

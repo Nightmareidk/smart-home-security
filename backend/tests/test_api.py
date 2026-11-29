@@ -9,7 +9,7 @@ os.environ["HOME_MOLD_HOLD_SECONDS"] = "0"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.main import app  # noqa: E402
+from app.main import app, settings  # noqa: E402
 
 AUTH = {"Authorization": "Bearer test-token"}
 
@@ -148,3 +148,23 @@ def test_websocket_needs_the_token_and_sends_state(client):
             pass
     with client.websocket_connect("/ws?token=test-token") as ws:
         assert ws.receive_json()["type"] == "state"
+
+
+def test_a_silent_plant_keeps_its_live_value_but_gets_no_new_history(client):
+    now = 1000.0
+    client.hub.now = lambda: now
+    send(client, "home/plant/soil", {"plants": [{"id": 1, "moisture_pct": 50}, {"id": 2, "moisture_pct": 40}]})
+    now = 1020.0
+    send(client, "home/plant/soil", {"plants": [{"id": 1, "moisture_pct": 49}]})
+    state = client.get("/api/state", headers=AUTH).json()
+    assert state["soil"] == [{"id": 1, "moisture_pct": 49}, {"id": 2, "moisture_pct": 40}]
+    assert client.get("/api/readings/soil_1", headers=AUTH).json() == [{"ts": 1000, "value": 50}, {"ts": 1020, "value": 49}]
+    assert client.get("/api/readings/soil_2", headers=AUTH).json() == [{"ts": 1000, "value": 40}]
+
+
+@pytest.mark.parametrize("run", [1, 2])
+def test_rate_limit_works_and_starts_fresh_for_every_test(client, monkeypatch, run):
+    # The second run only passes if the first run's requests were forgotten (see conftest.py).
+    monkeypatch.setattr(settings, "rate_limit_per_minute", 3)
+    codes = [client.get("/api/state", headers=AUTH).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]

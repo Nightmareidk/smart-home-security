@@ -94,7 +94,8 @@ class Hub:
             case ["plant", "soil"]:
                 accepted = self.state.apply_soil(data, now)
                 if accepted:
-                    for pid, moisture in self.state.soil.items():
+                    # Not state.soil: that also holds old values of plants that have stopped reporting.
+                    for pid, moisture in self.state.soil_fresh.items():
                         self._store(f"soil_{pid}", moisture, now)
                     alerts = self.rules.on_soil(now)
             case ["sensor", "fire"]:
