@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import Settings
 from .db import Database
 from .hub import CommandFailed, CommandRefused, Hub
-from . import jarvis
+from . import analytics, jarvis
 from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisRequest, LabResult
 from .mqtt import MqttBridge
 from .version import __version__
@@ -120,6 +120,12 @@ async def readings(
     if rows is None:
         raise HTTPException(status_code=400, detail="Bad metric name")
     return rows
+
+
+# A plain "def", so FastAPI runs it in a worker thread and the server keeps answering in the meantime.
+@app.get("/api/analytics", dependencies=[Auth])
+def sensor_analytics(hub: HubDep, range_name: Annotated[analytics.RangeName, Query(alias="range")]):
+    return analytics.build(hub.db, range_name, hub.now())
 
 
 @app.get("/api/access", dependencies=[Auth])

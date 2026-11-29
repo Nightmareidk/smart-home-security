@@ -2,6 +2,8 @@ import json
 import re
 import sqlite3
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
@@ -46,6 +48,28 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 """
 
+# Finds each soil metric by jumping from name to name in the index, so it stays fast as readings add up.
+# "`" is the character after "_", so this covers every name that starts with "soil_".
+SOIL_METRICS = """
+WITH RECURSIVE soil(metric) AS (
+    SELECT MIN(metric) FROM readings WHERE metric >= 'soil_' AND metric < 'soil`'
+    UNION ALL
+    SELECT (SELECT MIN(metric) FROM readings WHERE metric > soil.metric AND metric < 'soil`')
+    FROM soil WHERE soil.metric IS NOT NULL
+)
+SELECT metric FROM soil WHERE metric IS NOT NULL
+"""
+
+# Buckets start at whole multiples of their length, so they do not move when the request time does.
+BUCKETS = """
+SELECT CAST(ts / :bucket AS INTEGER) * :bucket AS bucket_ts,
+       MIN(value) AS min, MAX(value) AS max, SUM(value) AS total, COUNT(*) AS count,
+       MIN(ts) AS first_ts, MAX(ts) AS last_ts
+FROM readings
+WHERE metric = :metric AND ts >= :start AND ts <= :end
+GROUP BY bucket_ts ORDER BY bucket_ts
+"""
+
 METRIC_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
@@ -57,8 +81,10 @@ class Database:
     """A small SQLite wrapper. Every query uses placeholders, never string building."""
 
     def __init__(self, path: str):
+        self._file: Path | None = None
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+            self._file = Path(path).resolve()
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
@@ -78,6 +104,26 @@ class Database:
         with self._lock:
             return self._conn.execute(sql, params).fetchall()
 
+    @contextmanager
+    def reader(self) -> Iterator[sqlite3.Connection]:
+        """A connection for longer reads that does not hold up saving.
+
+        A database file gets its own read-only connection, and every query in one `with` block sees the data
+        as it was at the first query. (WAL mode lets this happen while the main connection saves.)
+        An in-memory database only has the main connection, so that is shared, with the lock held.
+        """
+        if self._file is None:
+            with self._lock:
+                yield self._conn
+            return
+        conn = sqlite3.connect(f"{self._file.as_uri()}?mode=ro", uri=True)
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            yield conn
+        finally:
+            conn.close()
+
     # readings
     def add_reading(self, metric: str, value: float, ts: float) -> None:
         self._run("INSERT INTO readings (ts, metric, value) VALUES (?, ?, ?)", (ts, metric, value))
@@ -88,6 +134,15 @@ class Database:
             (metric, since, limit),
         )
         return [{"ts": r["ts"], "value": r["value"]} for r in reversed(rows)]
+
+    def history(self, metrics: tuple[str, ...], start: float, end: float, bucket: int) -> dict[str, list[dict]]:
+        """Readings from start to end (both included) in buckets, for these metrics and every soil metric."""
+        with self.reader() as conn:
+            soil = [r["metric"] for r in conn.execute(SOIL_METRICS)]
+            return {
+                m: [dict(r) for r in conn.execute(BUCKETS, {"metric": m, "start": start, "end": end, "bucket": bucket})]
+                for m in (*metrics, *soil)
+            }
 
     # alerts
     def add_alert(self, ts: float, type_: str, severity: str, message: str, data: dict) -> int:
