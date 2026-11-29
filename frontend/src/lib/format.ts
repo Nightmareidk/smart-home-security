@@ -7,6 +7,15 @@ export function timeAgo(tsSeconds: number, nowMs: number = Date.now()): string {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A date and time in the phone's own time zone, for example "29 Nov, 17:05". */
+export function dateTime(tsSeconds: number): string {
+  const d = new Date(tsSeconds * 1000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 export function num(value: number | undefined | null, digits = 0): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '–';
 }

@@ -76,6 +76,7 @@ export default function Home() {
         </Card>
       ) : null}
 
+      <Button label="Analytics" tone="quiet" onPress={() => router.push('/analytics')} />
       <Button label="Lab results" tone="quiet" onPress={() => router.push('/lab')} />
       <Button label="Settings" tone="quiet" onPress={() => router.push('/settings')} />
     </Screen>

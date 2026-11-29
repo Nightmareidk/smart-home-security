@@ -58,4 +58,41 @@ export interface LabResult {
   author: string;
 }
 
+// GET /api/analytics (see backend/app/analytics.py)
+export type AnalyticsRange = '1h' | '24h' | '7d';
+
+export interface AnalyticsStats {
+  min: number;
+  max: number;
+  avg: number;
+  count: number;
+  first_ts: number;
+  last_ts: number;
+}
+
+/** One bucket of time. Buckets with no readings are left out. */
+export interface AnalyticsPoint {
+  ts: number;
+  min: number;
+  max: number;
+  avg: number;
+  count: number;
+}
+
+export interface AnalyticsSeries {
+  /** temp_c, humidity, iaq, or soil_ followed by the plant number */
+  metric: string;
+  /** null when there are no readings in the range */
+  stats: AnalyticsStats | null;
+  points: AnalyticsPoint[];
+}
+
+export interface Analytics {
+  range: AnalyticsRange;
+  start: number;
+  end: number;
+  bucket_seconds: number;
+  series: AnalyticsSeries[];
+}
+
 export type LiveMessage = { type: 'state'; data: HomeSnapshot } | { type: 'alert'; data: Alert };

@@ -1,4 +1,4 @@
-import type { AccessEntry, ActuatorName, Alert, HomeSnapshot, LabResult } from './types';
+import type { AccessEntry, ActuatorName, Alert, Analytics, AnalyticsRange, HomeSnapshot, LabResult } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -72,6 +72,7 @@ export function createApi(baseUrl: string, token: string) {
       post<{ id: number }>('/api/lab-results', r),
     readings: (metric: string, sinceSeconds = 3600) =>
       request<{ ts: number; value: number }[]>(`/api/readings/${metric}?since_seconds=${sinceSeconds}`),
+    analytics: (range: AnalyticsRange) => request<Analytics>(`/api/analytics?range=${range}`),
   };
 }
 

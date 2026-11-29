@@ -20,6 +20,7 @@ function Gate() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
       <Stack.Screen name="lab" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="analytics" />
     </Stack>
   );
 }
