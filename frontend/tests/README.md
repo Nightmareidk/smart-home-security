@@ -1,0 +1,53 @@
+# Frontend tests
+
+These use only Node's built-in tools, so there is nothing extra to install. You need **Node 22.6 or newer**
+(the app itself needs Node 20).
+
+Run them in `frontend/`, **one at a time**. Each event loop, server and browser uses some of the computer's
+temporary network ports, so do not run many copies at once.
+
+## Calculations and sentences (about a second)
+
+```powershell
+npm test
+```
+
+`chart.test.mjs` tests `src/lib/chart.ts` and the date and time text in `src/lib/format.ts`: where points go, gaps,
+single points, real zeros, flat lines, partial buckets, both value scales, and time labels in several time zones
+(including when the clocks change).
+
+`inspect.test.mjs` tests choosing a time on a chart, moving earlier and later, gaps, and the simpler Overview charts.
+`summaries.test.mjs` tests the sentences on the Overview cards, including that they never make claims the readings
+cannot prove. `ts-imports.mjs` is not a test: it lets Node load the app's plain TypeScript files.
+
+## The real app in a browser (about 4 minutes)
+
+Set up the backend first (see `docs/RUNNING.md`). You also need Chrome or Edge. If neither is found, set
+`CHROME_PATH` to the browser's full path. It has only been run on Windows so far.
+
+```powershell
+npm run test:browser
+```
+
+`browser/analytics.mjs` runs the checks. `browser/overview.mjs` has the ones for Overview mode and for choosing a time
+on a chart, and `browser/harness.mjs` starts what they need. Every chart point, sentence and chosen time is compared
+with the server's answer without using the app's own calculations. Touch is only a browser's version of touch. The checks also cover old answers,
+errors, navigation, the other screens and whether the Android code builds. **They do not run the app on a phone.**
+
+It is kept away from your own setup:
+
+- It uses ports 18000 to 18002, 18090, 18883 and 19222. If one is busy, it stops without closing anything.
+- It never uses port 8081, because another Expo project may be there. It checks the page title before testing.
+- It makes new databases with fake data in a temporary folder, and deletes them afterwards. It will not run if that
+  folder is in OneDrive. It never opens `backend/data/home.db`.
+- It uses a random token and a temporary browser profile.
+
+Expo may update the ignored files in `frontend/.expo`, such as its list of screens.
+
+Options are environment variables. In PowerShell, remove them afterwards with `Remove-Item Env:ONLY` (and so on):
+
+| Variable | Example | What it does |
+|---|---|---|
+| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, and `^8` is choosing a time |
+| `REPEAT` | `$env:REPEAT = '10'` | Repeats each check, to find ones that only fail sometimes |
+| `SHOTS` | `$env:SHOTS = "$env:TEMP\jarvis-shots"` | Saves screenshots in this folder |

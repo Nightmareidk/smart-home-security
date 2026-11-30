@@ -15,6 +15,17 @@ export const colors = {
   info: '#6CB6FF',
 };
 
+/**
+ * Which sensor something is about, never whether a reading is good or bad. Chosen together so they can be told
+ * apart with common kinds of colour blindness, and from the colours above. Always use them with an icon and a name.
+ */
+export const sensorColors = {
+  temperature: '#E27A12',
+  humidity: '#5A93F6',
+  air: '#2BABA7',
+  soil: '#18AA30',
+} as const;
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
 export const radius = { sm: 8, md: 14, lg: 20, pill: 999 };
 
