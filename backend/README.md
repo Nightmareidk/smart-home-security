@@ -27,6 +27,9 @@ The server on the laptop (Python, FastAPI). It:
 
 - Every route except `/api/health` needs the access token.
 - The door can never be unlocked with `source: "voice"`.
+- Jarvis only acts when the whole sentence is in its list of commands. It cannot unlock the door or turn security off,
+  and it does not silence the alarm while a critical alert is open or a fire sensor shows danger.
+- Jarvis does not know who is speaking. The wake word is not a security check (see `ai/jarvis/README.md`).
 - The pump always gets a time limit (10 s by default, 60 s at most).
 - Messages with impossible values, bad JSON or too large a size are ignored.
 - API docs are switched off unless `HOME_ENV=dev`. Outside dev, the server will not start with the default token.

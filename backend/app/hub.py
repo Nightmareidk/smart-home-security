@@ -215,14 +215,16 @@ class Hub:
                 self.state.mark_present(cmd.user, now)
         return payload
 
-    async def set_armed(self, armed: bool) -> None:
+    async def set_armed(self, armed: bool) -> bool:
+        """Always changes it on the server. Returns False if the boards could not be told."""
         self.state.armed = armed
         self.db.set_setting("armed", "1" if armed else "0")
-        self.publish_armed()
+        sent = self.publish_armed()
         await self.broadcast({"type": "state", "data": self.snapshot()})
+        return sent
 
-    def publish_armed(self) -> None:
-        self.publish("home/security/armed", {"armed": self.state.armed}, retain=True)
+    def publish_armed(self) -> bool:
+        return self.publish("home/security/armed", {"armed": self.state.armed}, retain=True)
 
     def add_lab_result(self, result: LabResult) -> int:
         return self.db.add_lab_result(self.now(), result.result, result.target, result.notes, result.author)

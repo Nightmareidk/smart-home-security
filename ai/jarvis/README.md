@@ -1,7 +1,10 @@
 # Jarvis
 
 The house's voice assistant. Say **"Hey Jarvis"**, then a command or a question. Jarvis answers out loud.
-**Jarvis never unlocks the door** (the server refuses it as well).
+**Jarvis never unlocks the door and never turns security off**, whether you speak or type.
+
+> **The wake word is not a security check.** "Hey Jarvis" only wakes Jarvis up. It does not check who is speaking, so
+> anyone near the microphone, or a recording, can use the commands below. See "Who can use Jarvis".
 
 How it fits together:
 
@@ -56,8 +59,28 @@ Start the house server and message broker first (see `docs/RUNNING.md`).
 ## What you can say
 
 "Turn on the light" · "Turn off the fan" · "Water the plants" · "Lock the door" · "Arm the system" ·
-"What is the temperature?" · "Is there a mold risk?" · "How are the plants?" · "Who is home?" · "Any alerts?" ·
-"Is everything okay?" · "Help". Saying "unlock the door" is refused.
+"Silence the alarm" · "What is the temperature?" · "Is there a mold risk?" · "How are the plants?" · "Who is home?" ·
+"Any alerts?" · "Is everything okay?" · "Help". "Unlock the door" and "disarm the system" are refused.
+
+- **Give one complete command.** Jarvis only does something when the whole sentence is a command it knows. You can add
+  polite words, as in "Hey Jarvis, can you please turn on the fan?". Sentences such as "don't turn on the fan", "turn on
+  the fan tomorrow" or "turn on the fan and the light" do nothing. Every allowed command is in `COMMANDS` in
+  `backend/app/jarvis.py`.
+- **"I sent the command ... It is not confirmed yet"** means that the message was accepted for sending. It does not
+  mean that the device has changed. Ask, for example, "Is the fan on?" to hear the last state that the board reported.
+- **Jarvis only knows the latest readings.** For past readings, use the Analytics screen in the app.
+
+## Who can use Jarvis
+
+Jarvis does not know who is speaking, and everyone with the server token can do the same things. This is why:
+
+- It can arm security, but it cannot turn it off. Use the Security screen in the app.
+- It cannot unlock the door.
+- It does not silence the alarm while a critical alert is open, or while the last flame or gas reading shows danger.
+  First check the house. Then press **Got it** on the critical alert in the app.
+
+Anyone near the microphone can still switch devices, water the plants, lock the door, arm security, silence the alarm
+when none of these warnings apply, and ask who is home.
 
 ## Spoken alerts
 
