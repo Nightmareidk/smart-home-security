@@ -5,11 +5,13 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from .alarm import silence_problems
 from .config import Settings
 from .db import Database, valid_metric
+from .house_tools import HouseTools
 from .models import ACTUATORS, ActuatorCommand, DoorCommand, LabResult
 from .rules import Alert, RuleEngine
-from .state import HomeState
+from .state import HomeState, MqttLink, Pending
 
 log = logging.getLogger("home.hub")
 
@@ -19,12 +21,22 @@ CAMERA_TYPES = {"person", "movement", "fire", "smoke", "face"}
 PUMP_MAX_SECONDS = 60.0
 PUMP_DEFAULT_SECONDS = 10.0
 DOOR_UNLOCK_DEFAULT_SECONDS = 5.0
+# Open apps get a state message at least this often, so they can tell when the messages have stopped.
+HEARTBEAT_SECONDS = 10
 
 Publish = Callable[..., bool]
 
 
 class CommandRefused(Exception):
     """The command is not allowed (for example, unlocking the door by voice)."""
+
+
+class SilenceRefused(CommandRefused):
+    """It is not safe to silence the alarm (see alarm.py)."""
+
+    def __init__(self, problems: list[dict[str, str]]):
+        super().__init__(" ".join(problem["message"] for problem in problems))
+        self.problems = problems
 
 
 class CommandFailed(Exception):
@@ -41,7 +53,11 @@ class Hub:
         self.now = clock
         self.state = HomeState()
         self.rules = RuleEngine(settings, self.state)
+        # Only what the tools need to read. They are not given the Hub or the database, which could change something.
+        self.tools = HouseTools(self.state, settings, db.open_alert_summary, lambda: self.now())
         self.clients: set[Any] = set()  # websockets: anything with an async send_json
+        self._state_sent_at = time.monotonic()  # a clock that never jumps
+        self._mqtt_sent = self.state.mqtt
         self._last_stored: dict[str, float] = {}
         self.state.armed = db.get_setting("armed", "0") == "1"
 
@@ -60,9 +76,41 @@ class Hub:
     def snapshot(self) -> dict:
         return self.state.snapshot(self.now(), self.s.present_timeout)
 
+    def state_message(self) -> dict:
+        """What the app shows. "live" says how old things are and what is connected, from the same tools as JARVIS.
+
+        Alerts are not in it. This is sent every second or two, and counting them can be slow if there are very many.
+        """
+        tools = self.tools
+        live = {
+            "environment": tools.get_environment_status(),
+            "plants": tools.get_plant_status(),
+            "fire_and_gas": tools.get_fire_and_gas_status(),
+            "devices": tools.get_device_status()["devices"],
+            "door": tools.get_door_status(),
+            "connectivity": tools.get_connectivity_status(),
+            "heartbeat_seconds": HEARTBEAT_SECONDS,
+        }
+        return {"type": "state", "data": self.snapshot(), "live": live}
+
+    async def broadcast_state(self) -> None:
+        self._state_sent_at, self._mqtt_sent = time.monotonic(), self.state.mqtt
+        await self.broadcast(self.state_message())
+
+    # ---- connection to the broker ------------------------------------------
+
+    def mqtt_up(self) -> None:
+        self.state.mqtt = MqttLink(True, self.now(), self.state.mqtt.connection + 1)
+        self.publish_armed()
+
+    def mqtt_down(self) -> None:
+        if self.state.mqtt.connected:
+            self.state.mqtt = MqttLink(False, self.now(), self.state.mqtt.connection)
+
     # ---- incoming messages -------------------------------------------------
 
-    async def handle_message(self, topic: str, raw: bytes) -> None:
+    async def handle_message(self, topic: str, raw: bytes, retained: bool = False) -> None:
+        """retained: the broker had stored this message and sent it again, so it can be old (see state.py)."""
         if len(raw) > MAX_PAYLOAD_BYTES:
             log.warning("Ignored oversized message on %s", topic)
             return
@@ -83,8 +131,8 @@ class Hub:
             return
         match parts[1:]:
             case ["env", "bathroom"]:
-                accepted = self.state.apply_env(data, now)
-                if accepted:
+                accepted = self.state.apply_env(data, now, retained)
+                if accepted and not retained:  # an old reading is not new history, and cannot start a mold risk
                     env = self.state.env
                     self._store("temp_c", env["temp_c"], now)
                     self._store("humidity", env["humidity"], now)
@@ -92,24 +140,25 @@ class Hub:
                         self._store("iaq", env["iaq"], now)
                     alerts = self.rules.on_env(now)
             case ["plant", "soil"]:
-                accepted = self.state.apply_soil(data, now)
+                accepted = self.state.apply_soil(data, now, retained)
                 if accepted:
                     # Not state.soil: that also holds old values of plants that have stopped reporting.
+                    # There is nothing in soil_fresh if the message was retained.
                     for pid, moisture in self.state.soil_fresh.items():
                         self._store(f"soil_{pid}", moisture, now)
                     alerts = self.rules.on_soil(now)
             case ["sensor", "fire"]:
-                accepted = self.state.apply_fire(data, now)
-                if accepted:
+                accepted = self.state.apply_fire(data, now, retained)
+                if accepted:  # also if it was retained: a possible fire always counts
                     alerts = self.rules.on_fire_sensor(now)
             case ["door", "state"]:
-                accepted = self.state.apply_door_state(data, now)
+                accepted = self.state.apply_door_state(data, now, retained)
             case ["door", "access"]:
                 accepted = self._handle_access(data, now)
                 if accepted:
                     alerts = self.rules.on_access(data, now)
             case ["actuator", name, "state"] if name in ACTUATORS:
-                accepted = self.state.apply_actuator(name, data, now)
+                accepted = self.state.apply_actuator(name, data, now, retained)
             case ["camera", "event"]:
                 accepted = data.get("type") in CAMERA_TYPES
                 if accepted:
@@ -122,7 +171,7 @@ class Hub:
                         "ts": now,
                     }
             case ["node", name, "status"]:
-                accepted = self.state.apply_node(name, data, now)
+                accepted = self.state.apply_node(name, data, now, retained)
                 if accepted:
                     alerts = self.rules.on_node(name, self.state.nodes[name], now)
             case _:
@@ -132,7 +181,7 @@ class Hub:
             log.warning("Ignored invalid message on %s", topic)
             return
         await self._publish_alerts(alerts)
-        await self.broadcast({"type": "state", "data": self.snapshot()})
+        await self.broadcast_state()
 
     def _handle_access(self, data: dict, now: float) -> bool:
         method, success = data.get("method"), data.get("success")
@@ -167,7 +216,9 @@ class Hub:
         alerts = self.rules.tick(self.now())
         if alerts:
             await self._publish_alerts(alerts)
-            await self.broadcast({"type": "state", "data": self.snapshot()})
+        # Without a message from the house, the app would not hear that the broker was lost.
+        if alerts or self.state.mqtt != self._mqtt_sent or time.monotonic() - self._state_sent_at >= HEARTBEAT_SECONDS:
+            await self.broadcast_state()
 
     async def run_ticker(self) -> None:
         while True:
@@ -185,6 +236,12 @@ class Hub:
         action = cmd.action
         if action == "toggle":
             action = "off" if self.state.actuators.get(name) else "on"
+        # "On for 1 second" also stops the buzzer, because the board then turns it off by itself. There is nothing to
+        # wait for between this check and sending, so a new reading cannot arrive in the middle.
+        if name == "buzzer" and (action == "off" or cmd.seconds is not None):
+            problems = silence_problems(self.tools)
+            if problems:
+                raise SilenceRefused(problems)
         payload: dict = {"action": action}
         seconds = cmd.seconds
         if name == "pump" and action == "on":
@@ -194,6 +251,7 @@ class Hub:
             payload["seconds"] = seconds
         if not self.publish(f"home/actuator/{name}/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
+        self.state.pending[f"actuator/{name}"] = Pending(action, self.now())
         return payload
 
     def set_door(self, cmd: DoorCommand) -> dict:
@@ -207,6 +265,7 @@ class Hub:
             raise CommandRefused("Face unlock needs the name of the person.")
         if not self.publish("home/door/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
+        self.state.pending["door"] = Pending(cmd.action, self.now())
         if cmd.action == "unlock":
             now = self.now()
             method = "face" if cmd.source == "face" else "app"
@@ -220,7 +279,7 @@ class Hub:
         self.state.armed = armed
         self.db.set_setting("armed", "1" if armed else "0")
         sent = self.publish_armed()
-        await self.broadcast({"type": "state", "data": self.snapshot()})
+        await self.broadcast_state()
         return sent
 
     def publish_armed(self) -> bool:

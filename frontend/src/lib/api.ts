@@ -1,9 +1,22 @@
-import type { AccessEntry, ActuatorName, Alert, Analytics, AnalyticsRange, HomeSnapshot, LabResult } from './types';
+import type {
+  AccessEntry,
+  ActuatorName,
+  AlarmStatus,
+  Alert,
+  Analytics,
+  AnalyticsRange,
+  CriticalPage,
+  HomeSnapshot,
+  LabResult,
+  SilenceReason,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Only when the server refused to silence the alarm. */
+    public reasons: SilenceReason[] = [],
   ) {
     super(message);
   }
@@ -32,15 +45,17 @@ export function createApi(baseUrl: string, token: string) {
       });
       if (!res.ok) {
         let detail = '';
+        let reasons: SilenceReason[] = [];
         try {
           const body = await res.json();
           detail = typeof body.detail === 'string' ? body.detail : '';
+          if (Array.isArray(body.reasons)) reasons = body.reasons;
         } catch {
           // no readable body
         }
         if (res.status === 401) throw new ApiError(401, 'The server did not accept the access token.');
         if (res.status === 429) throw new ApiError(429, 'Too many requests. Wait a moment.');
-        throw new ApiError(res.status, detail || `The server answered with an error (${res.status}).`);
+        throw new ApiError(res.status, detail || `The server answered with an error (${res.status}).`, reasons);
       }
       return (await res.json()) as T;
     } catch (e) {
@@ -60,10 +75,15 @@ export function createApi(baseUrl: string, token: string) {
     health: () => request<{ ok: boolean; mqtt: boolean }>('/api/health'),
     state: () => request<HomeSnapshot>('/api/state'),
     alerts: (limit = 50) => request<Alert[]>(`/api/alerts?limit=${limit}`),
+    criticalAlerts: (before: number | null, limit: number) =>
+      request<CriticalPage>(`/api/alerts/critical?limit=${limit}${before === null ? '' : `&before=${before}`}`),
     ackAlert: (id: number) => post<{ ok: boolean }>(`/api/alerts/${id}/ack`, undefined),
     access: (limit = 20) => request<AccessEntry[]>(`/api/access?limit=${limit}`),
     setActuator: (name: ActuatorName, action: 'on' | 'off' | 'toggle', seconds?: number) =>
       post(`/api/actuators/${name}`, seconds ? { action, seconds } : { action }),
+    alarm: () => request<AlarmStatus>('/api/alarm'),
+    /** Only after the person has confirmed it. The server checks the safety rules again. */
+    silenceAlarm: () => post<{ result: 'sent'; message: string }>('/api/alarm/silence', { confirm: true }),
     setDoor: (action: 'lock' | 'unlock') => post('/api/door', { action, source: 'app' }),
     setArmed: (armed: boolean) => post('/api/armed', { armed }),
     jarvis: (text: string) => post<{ ok: boolean; reply: string; intent: string }>('/api/jarvis', { text }),

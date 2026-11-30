@@ -47,9 +47,9 @@ export function Muted({ children }: { children: ReactNode }) {
   return <Text style={styles.muted}>{children}</Text>;
 }
 
-export function Big({ children, unit }: { children: ReactNode; unit?: string }) {
+export function Big({ children, unit, color = colors.text }: { children: ReactNode; unit?: string; color?: string }) {
   return (
-    <Text style={styles.big}>
+    <Text style={[styles.big, { color }]}>
       {children}
       {unit ? <Text style={styles.bigUnit}> {unit}</Text> : null}
     </Text>

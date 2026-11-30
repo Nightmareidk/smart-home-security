@@ -1,17 +1,19 @@
 import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 
+import { CriticalSummary } from '@/components/critical-alerts';
+import { ClimateCard, ConnectionNotice, MoldCard, SafetyCard, SecurityCard, SoilCard } from '@/components/live-readings';
 import { StatusPill } from '@/components/status-pill';
-import { Big, Button, Card, Label, Muted, Pill, Screen, SwitchRow, Title } from '@/components/ui';
-import { ALERT_TITLE, num, timeAgo } from '@/lib/format';
+import { Button, Card, Label, Muted, Screen, SwitchRow, Title } from '@/components/ui';
+import { otherAlerts } from '@/lib/alerts';
+import { ALERT_TITLE, timeAgo } from '@/lib/format';
 import { useConnection } from '@/lib/connection';
 import { colors, severityColor } from '@/theme';
 
 export default function Home() {
   const { status, snapshot, alerts, act } = useConnection();
   const router = useRouter();
-  const env = snapshot?.env;
-  const latest = alerts.find((a) => !a.acknowledged);
+  const latest = otherAlerts(alerts).find((a) => !a.acknowledged);
 
   return (
     <Screen>
@@ -27,39 +29,14 @@ export default function Home() {
         </Card>
       ) : null}
 
-      {snapshot?.mold.risk ? (
-        <Card style={{ borderColor: colors.warning }}>
-          <Label>Mold risk</Label>
-          <Text style={{ color: colors.text, fontSize: 16 }}>
-            The air has been damp and warm for a while. Switch on the fan or open a window.
-          </Text>
-          <Button label="Turn on the fan" tone="quiet" onPress={() => act((api) => api.setActuator('fan', 'on'))} />
-        </Card>
-      ) : null}
-
-      <Card>
-        <Label>Bathroom climate</Label>
-        {env && env.temp_c !== undefined ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Big unit="°C">{num(env.temp_c, 1)}</Big>
-            <Big unit="%">{num(env.humidity)}</Big>
-          </View>
-        ) : (
-          <Muted>{status === 'live' ? 'Waiting for the first reading…' : 'No data yet.'}</Muted>
-        )}
-        {env?.iaq !== undefined ? <Muted>Air quality {num(env.iaq)} / 100 (higher is better)</Muted> : null}
-      </Card>
-
-      <Card>
-        <Label>Security</Label>
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Pill text={snapshot?.armed ? 'Armed' : 'Disarmed'} color={snapshot?.armed ? colors.accent : colors.muted} />
-          <Pill
-            text={snapshot?.door.locked == null ? 'Door unknown' : snapshot.door.locked ? 'Door locked' : 'Door unlocked'}
-            color={snapshot?.door.locked === false ? colors.warning : colors.accent}
-          />
-        </View>
-      </Card>
+      {/* Danger first, and always in the same place. */}
+      <ConnectionNotice />
+      <CriticalSummary />
+      <SafetyCard />
+      <MoldCard />
+      <ClimateCard />
+      <SoilCard />
+      <SecurityCard />
 
       <Card>
         <Label>Quick controls</Label>

@@ -1,18 +1,15 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
 
-import { Button, Card, Empty, Label, Muted, Screen, Title } from '@/components/ui';
+import { AlertCard, CriticalList } from '@/components/critical-alerts';
+import { ConnectionNotice } from '@/components/live-readings';
+import { Label, Muted, Screen, Title } from '@/components/ui';
+import { otherAlerts } from '@/lib/alerts';
 import { useConnection } from '@/lib/connection';
-import { ALERT_TITLE, timeAgo } from '@/lib/format';
-import { colors, severityColor } from '@/theme';
 
 export default function Alerts() {
-  const { alerts, act, refreshAlerts } = useConnection();
+  const { alerts, alertsStatus, refreshAlerts, status } = useConnection();
   const [refreshing, setRefreshing] = useState(false);
-
-  const acknowledge = async (id: number) => {
-    if (await act((api) => api.ackAlert(id))) await refreshAlerts();
-  };
+  const others = otherAlerts(alerts);
 
   return (
     <Screen
@@ -23,20 +20,16 @@ export default function Alerts() {
         setRefreshing(false);
       }}>
       <Title>Alerts</Title>
-      {alerts.length === 0 ? (
-        <Empty text="No alerts. All quiet." />
-      ) : (
-        alerts.map((a) => (
-          <Card key={a.id} style={{ borderColor: a.acknowledged ? colors.border : severityColor[a.severity], opacity: a.acknowledged ? 0.6 : 1 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Label>{ALERT_TITLE[a.type] ?? a.type}</Label>
-              <Muted>{timeAgo(a.ts)}</Muted>
-            </View>
-            <Text style={{ color: colors.text, fontSize: 16 }}>{a.message}</Text>
-            {a.acknowledged ? null : <Button label="Got it" tone="quiet" onPress={() => acknowledge(a.id)} />}
-          </Card>
-        ))
-      )}
+      <ConnectionNotice />
+      <CriticalList />
+
+      <Label>Other recent alerts</Label>
+      {alertsStatus === 'loading' ? <Muted>Loading alerts…</Muted> : null}
+      {alertsStatus === 'failed' ? <Muted>The recent alerts could not be loaded. Some may be missing.</Muted> : null}
+      {alertsStatus === 'ready' && status === 'live' && others.length === 0 ? <Muted>There are no other recent alerts.</Muted> : null}
+      {others.map((alert) => (
+        <AlertCard key={alert.id} alert={alert} />
+      ))}
     </Screen>
   );
 }

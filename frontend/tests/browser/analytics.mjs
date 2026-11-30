@@ -1,6 +1,7 @@
 // Tests the real app in a headless browser, one check at a time. Run with:  npm run test:browser
 // To run only some checks, set ONLY to a pattern, for example:  $env:ONLY = '^4'
 import { overviewChecks } from './overview.mjs';
+import { safetyChecks } from './safety.mjs';
 import { buildAndroid, Page, sleep, startEverything, startServer, stop, stopEverything, TOKEN, url } from './harness.mjs';
 
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
@@ -12,7 +13,10 @@ async function check(name, fn) {
   if (only && !only.test(name)) return;
   const began = Date.now();
   try {
-    for (let i = 0; i < repeat; i++) await fn();
+    for (let i = 0; i < repeat; i++) {
+      page.safetyHandler = null; // each repeat starts with the real server
+      await fn();
+    }
     results.push(true);
     console.log(`PASS  ${name} (${((Date.now() - began) / 1000).toFixed(1)}s)`);
   } catch (e) {
@@ -21,6 +25,7 @@ async function check(name, fn) {
     await page.shot(`FAILED-${name.split(' ')[0]}`).catch(() => {});
   }
   page.handler = null;
+  page.safetyHandler = null;
 }
 
 function assert(ok, message) {
@@ -338,7 +343,7 @@ async function statisticsChecks() {
   await check('01 Home > Analytics: 24 hours is selected first, and the numbers match the server', async () => {
     await page.configure(url('demo'));
     await page.goto('/');
-    await page.untilText(/Live/, 20_000);
+    await page.untilText('Connected', 20_000);
     page.lastBody = null;
     await page.click('button', 'Analytics');
     const body = await waitForAnswer('24h');
@@ -466,7 +471,7 @@ async function oldAnswerChecks() {
   for (const mode of MODES) await check(`08 ${mode}, changing the server hides the old numbers and charts while the new server loads`, async () => {
     await page.configure(url('demo'));
     await page.goto('/');
-    await page.untilText(/Live/, 20_000);
+    await page.untilText('Connected', 20_000);
     page.lastBody = null;
     await page.click('button', 'Analytics');
     await waitForAnswer('24h');
@@ -496,7 +501,7 @@ async function oldAnswerChecks() {
     page.handler = (r) => (r.url.startsWith(url('demo')) ? { delay: 5000, ...marked('24h', 66.6) } : {});
     await page.configure(url('demo'));
     await page.goto('/');
-    await page.untilText(/Live/, 20_000);
+    await page.untilText('Connected', 20_000);
     page.requests.length = 0;
     await page.click('button', 'Analytics');
     await page.untilText('Loading readings');
@@ -585,8 +590,14 @@ async function errorChecks() {
     assert(page.requests.length === before + 1 && (await page.text()).includes('did not accept'), 'Try again should ask once more');
     await page.click('button', 'Open settings');
     await page.type('Access token', TOKEN);
+    page.lastBody = null;
+    const asked = page.requests.length;
     await page.click('button', 'Save');
     await page.untilText('Quick controls');
+    // The first Analytics page is still open behind Home, and asks again with the new token. Its answer could have one
+    // reading less than the next one, so it must not be used for the new page.
+    for (let i = 0; i < 200 && !page.lastBody; i++) await sleep(50);
+    assert(page.requests.length === asked + 1 && page.lastBody, 'the first Analytics page should ask again with the new token');
     page.lastBody = null;
     await page.click('button', 'Analytics');
     const body = await waitForAnswer('24h');
@@ -621,7 +632,7 @@ async function errorChecks() {
     const body = await waitForAnswer('1h');
     if (mode === 'Detailed') compareStats(await page.text(), body);
     else await compareOverview(body);
-    assert(!(await page.untilText(/Live/, 25_000)).includes('Could not'), 'the error is still there');
+    assert(!(await page.untilText('Connected', 25_000)).includes('Could not'), 'the error is still there');
   });
 
   for (const [name, plan, message] of [
@@ -724,7 +735,7 @@ async function existingScreenChecks() {
   await check('30 all five tabs and the Home buttons are still there', async () => {
     await page.configure(url('demo'));
     await page.goto('/');
-    await page.untilText(/Live/, 20_000);
+    await page.untilText('Connected', 20_000);
     const tabs = await page.eval(`[...document.querySelectorAll('[role="tab"]')].filter((e) => e.checkVisibility()).map((e) => e.innerText.trim().split('\\n').pop()).join()`);
     assert(tabs === 'Home,Security,Plants,Jarvis,Alerts', tabs);
     for (const name of ['Analytics', 'Lab results', 'Settings']) assert(await page.find('button', name), `there is no ${name} button`);
@@ -733,7 +744,7 @@ async function existingScreenChecks() {
   const onHome = async () => {
     await page.configure(url('demo'));
     await page.goto('/');
-    await page.untilText(/Live/, 20_000);
+    await page.untilText('Connected', 20_000);
   };
   const isOn = (name) => `document.querySelector('input[aria-label="${name}"]').checked`;
 
@@ -776,7 +787,8 @@ async function existingScreenChecks() {
     await onHome();
     await page.click('tab', 'Alerts');
     await page.until(`location.pathname === '/alerts'`);
-    await page.untilText(/All quiet|Got it|Fire|Thirsty|Mold/);
+    await page.untilText(/There are no open critical alerts\. This does not prove that the house is safe\.|open critical alert/);
+    await page.untilText('Other recent alerts');
   });
 
   await check('36 Lab results: save a result and see it', async () => {
@@ -996,7 +1008,7 @@ async function androidCheck() {
   await check('60 the Android version builds with the charts in it (this does not run it on a phone)', async () => {
     const { status, platform, code } = await buildAndroid();
     assert(status === 200 && platform === 'android', `${platform} ${status}: ${code.slice(0, 500)}`);
-    for (const part of ['Saved sensor readings', '/api/analytics?range=', 'Short gaps may not show.', 'Look at one time', 'About this data', 'RNSVGPath', 'RNSVGSvgViewAndroid']) {
+    for (const part of ['Saved sensor readings', '/api/analytics?range=', 'Short gaps may not show.', 'Look at one time', 'About this data', '/api/alerts/critical?limit=', '/api/alarm/silence', 'Yes, silence the alarm', 'Last known value', 'RNSVGPath', 'RNSVGSvgViewAndroid']) {
       assert(code.includes(part), `missing from the Android build: ${part}`);
     }
     console.log(`      JavaScript for Android: ${(code.length / 1e6).toFixed(1)} MB`);
@@ -1020,6 +1032,8 @@ try {
     showMadeUp, waitForAnswer, waitForRequest, near, LABEL, BUCKET, LENGTH, MODES, compareOverview,
   });
   await androidCheck();
+  // Last, because these stop the simulator and restart the broker and the demo server.
+  if (!only || process.env.ONLY.includes('S')) await safetyChecks({ page, check, assert, flat });
   const problems = [...new Set(page.problems)];
   console.log(problems.length ? `Browser warnings and errors:\n   ${problems.join('\n   ')}` : 'No browser warnings or errors.');
   await page.send('Browser.close').catch(() => {});

@@ -42,6 +42,82 @@ export interface HomeSnapshot {
   ts: number;
 }
 
+// What the server knows about how old things are (see docs/HOUSE_TOOLS.md and backend/app/house_tools.py).
+
+export interface Reading<T extends number | boolean = number> {
+  sensor: string;
+  /** null if there is no valid value. Never 0 or "no flame" for a missing sensor. */
+  value: T | null;
+  unit: string | null;
+  last_updated: string | null;
+  age_seconds: number | null;
+  /** fresh, stale, missing, invalid, unknown_time or disconnected. Only "fresh" can be current. */
+  status: string;
+  /** The oldest that a fresh reading can be. This is a server setting. */
+  fresh_seconds: number;
+  /** mqtt_disconnected, board_offline or null */
+  problem: string | null;
+}
+
+export interface PlantReading extends Reading {
+  plant: number;
+  below_dry_limit: boolean | null;
+}
+
+export interface FireAndGas {
+  flame: Reading<boolean> & { danger: boolean | null };
+  gas: Reading & { danger: boolean | null };
+  gas_limit: number | null;
+}
+
+/** For devices and the door, which only report a change. An old report can still be right. */
+export interface DeviceReport {
+  state: string | null;
+  /** reported, stale, unknown, invalid, unknown_time or disconnected. Only "reported" is confirmed. */
+  status: string;
+  last_reported: string | null;
+  age_seconds: number | null;
+  problem: string | null;
+  board: string | null;
+  /** A command that was sent, with no new report since then. */
+  pending_command: { action: string; sent_at: string | null; age_seconds: number | null } | null;
+}
+
+export interface LiveStatus {
+  environment: {
+    readings: Record<'temperature' | 'humidity' | 'air_quality' | 'pressure', Reading>;
+    mold: { status: string; last_known: string | null };
+  };
+  plants: { plants: PlantReading[]; status: string; dry_limit: number | null; problem: string | null };
+  fire_and_gas: FireAndGas;
+  devices: Record<string, DeviceReport>;
+  door: DeviceReport;
+  connectivity: { mqtt: { status: string } };
+  /** There is a message at least this often. null if the server is too old to say. */
+  heartbeat_seconds: number | null;
+}
+
+// GET /api/alerts/critical
+export interface CriticalPage {
+  total: number;
+  alerts: Alert[];
+  /** Where the next page starts, or null if this is the last one. */
+  next_before: number | null;
+}
+
+/** Why the alarm cannot be silenced (see backend/app/alarm.py). */
+export interface SilenceReason {
+  code: string;
+  message: string;
+}
+
+// GET /api/alarm
+export interface AlarmStatus {
+  can_silence: boolean;
+  reasons: SilenceReason[];
+  alarm: DeviceReport;
+}
+
 export interface AccessEntry {
   ts: number;
   method: 'fingerprint' | 'keypad' | 'face' | 'app';
@@ -95,4 +171,8 @@ export interface Analytics {
   series: AnalyticsSeries[];
 }
 
-export type LiveMessage = { type: 'state'; data: HomeSnapshot } | { type: 'alert'; data: Alert };
+export type LiveMessage =
+  // An older server does not send "live".
+  | { type: 'state'; data: HomeSnapshot; live?: LiveStatus }
+  | { type: 'alert'; data: Alert }
+  | { type: 'acknowledged'; data: { id: number } };

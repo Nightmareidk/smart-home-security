@@ -14,8 +14,11 @@ The server on the laptop (Python, FastAPI). It:
 |---|---|
 | `app/main.py` | The web routes, token check and rate limit |
 | `app/hub.py` | The middle: takes in messages, runs commands, raises alerts |
+| `app/alarm.py` | The only copy of the rules for silencing the alarm |
 | `app/rules.py` | The alert rules (pure logic, easy to test) |
-| `app/jarvis.py` | Jarvis: turns a typed or spoken sentence into one allowed action, and the answers |
+| `app/jarvis.py` | Jarvis: works out what a typed or spoken sentence means. Only an exact command can do something |
+| `app/house_tools.py` | Read-only facts about the house right now, as structured data (see `docs/HOUSE_TOOLS.md`) |
+| `app/jarvis_answers.py` | Turns those facts into Jarvis's sentences |
 | `app/state.py` | The current picture of the house, with checks on every incoming value |
 | `app/db.py` | SQLite storage |
 | `app/mqtt.py` | The broker connection (reconnects by itself) |
@@ -27,9 +30,14 @@ The server on the laptop (Python, FastAPI). It:
 
 - Every route except `/api/health` needs the access token.
 - The door can never be unlocked with `source: "voice"`.
-- Jarvis only acts when the whole sentence is in its list of commands. It cannot unlock the door or turn security off,
-  and it does not silence the alarm while a critical alert is open or a fire sensor shows danger.
+- Jarvis only acts when the whole sentence is in its list of commands. It cannot unlock the door or turn security off.
+- Nothing can silence the alarm unless the flame and gas readings are fresh and normal, no critical alert is open, and
+  the broker and both boards are connected. The `Hub` checks this for the app, Jarvis and every direct request. There
+  is no override (see `docs/HOUSE_TOOLS.md`).
 - Jarvis does not know who is speaking. The wake word is not a security check (see `ai/jarvis/README.md`).
+- Jarvis never gives an old reading as the current one, and never says that the house is safe. An old danger is still
+  a danger. Missing readings are never replaced with 0 or "no flame".
+- Old readings of a plant that has stopped reporting cannot raise new dry plant alerts.
 - The pump always gets a time limit (10 s by default, 60 s at most).
 - Messages with impossible values, bad JSON or too large a size are ignored.
 - API docs are switched off unless `HOME_ENV=dev`. Outside dev, the server will not start with the default token.

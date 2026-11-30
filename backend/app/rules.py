@@ -74,7 +74,8 @@ class RuleEngine:
 
     def on_soil(self, now: float) -> list[Alert]:
         alerts = []
-        for pid, moisture in self.state.soil.items():
+        # Only new readings. state.soil also has the old values of plants that have stopped reporting.
+        for pid, moisture in self.state.soil_fresh.items():
             if moisture < self.s.soil_dry_pct and self._cooldown_ok(f"plant_dry:{pid}", now, 300):
                 alerts.append(
                     Alert("plant_dry", "warning", f"Plant {pid} is dry ({moisture:.0f}%).", {"plant": pid, "moisture_pct": moisture})
@@ -82,10 +83,10 @@ class RuleEngine:
         return alerts
 
     def on_fire_sensor(self, now: float) -> list[Alert]:
-        fire = self.state.fire
+        fire = self.state.fire_fresh  # only new readings, like in on_soil
         if (fire.get("flame") or fire.get("gas_level", 0) >= self.s.gas_alert_level) and self._cooldown_ok("fire", now, 30):
             why = "flame sensor" if fire.get("flame") else "gas sensor"
-            return [Alert("fire", "critical", f"Possible fire: {why} triggered.", dict(fire), speak=True)]
+            return [Alert("fire", "critical", f"Possible fire: {why} triggered.", {**fire, "ts": now}, speak=True)]
         return []
 
     # ---- camera and door ---------------------------------------------------

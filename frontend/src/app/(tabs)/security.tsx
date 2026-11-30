@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert as NativeAlert, Text, View } from 'react-native';
 
-import { Button, Card, Empty, Label, Muted, Pill, Screen, SwitchRow, Title } from '@/components/ui';
+import { AlarmCard } from '@/components/alarm-card';
+import { FrontDoorPill } from '@/components/live-readings';
+import { Button, Card, Empty, Label, Muted, Screen, SwitchRow, Title } from '@/components/ui';
 import { useConnection } from '@/lib/connection';
 import { timeAgo } from '@/lib/format';
 import type { AccessEntry } from '@/lib/types';
@@ -52,12 +54,11 @@ export default function Security() {
         />
       </Card>
 
+      <AlarmCard />
+
       <Card>
         <Label>Front door</Label>
-        <Pill
-          text={locked == null ? 'Unknown' : locked ? 'Locked' : 'Unlocked'}
-          color={locked === false ? colors.warning : locked ? colors.accent : colors.muted}
-        />
+        <FrontDoorPill />
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Button label="Lock" disabled={locked === true} onPress={() => act((a) => a.setDoor('lock'))} />

@@ -6,17 +6,15 @@ os.environ["HOME_API_TOKEN"] = "test-token"
 
 import asyncio  # noqa: E402
 import copy  # noqa: E402
-import json  # noqa: E402
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import jarvis  # noqa: E402
-from app.config import Settings  # noqa: E402
-from app.db import Database  # noqa: E402
-from app.hub import Hub  # noqa: E402
+from app import jarvis, main  # noqa: E402
 from app.jarvis import interpret  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import ActuatorCommand  # noqa: E402
+from house import House  # noqa: E402
 
 AUTH = {"Authorization": "Bearer test-token"}
 
@@ -96,10 +94,12 @@ def test_jarvis_never_unlocks_the_door(client):
 
 
 def test_jarvis_answers_from_the_live_state(client):
-    assert "do not have a reading" in ask(client, "what is the temperature")["reply"]
+    assert "have not received a temperature reading yet" in ask(client, "what is the temperature")["reply"]
     import json
+    client.hub.mqtt_up()  # without a connection to the broker, no reading is current
     client.portal.call(client.hub.handle_message, "home/env/bathroom", json.dumps({"temp_c": 24.3, "humidity": 58}).encode())
-    assert ask(client, "what is the temperature")["reply"] == "It is 24.3 degrees and 58 percent humidity."
+    assert ask(client, "what is the temperature")["reply"].startswith("The temperature is 24.3\u00b0C. It was last updated ")
+    assert ask(client, "what is the humidity")["reply"].startswith("The humidity is 58%. It was last updated ")
     assert "No mold risk" in ask(client, "is there a mold risk")["reply"]
     client.post("/api/armed", headers=AUTH, json={"armed": True})
     assert "armed" in ask(client, "is everything ok")["reply"]
@@ -124,59 +124,6 @@ def test_jarvis_says_so_when_the_house_cannot_be_reached(client):
 ACTS = {"actuator", "actuator_toggle", "water", "door_lock", "armed", "silence"}
 
 
-class House:
-    """A real Hub and an in-memory database. Messages go into a list instead of to a broker."""
-
-    def __init__(self, loop, armed=False, reachable=True):
-        self.loop, self.reachable = loop, reachable
-        self.published, self.calls, self.broadcasts = [], [], []
-        self.now = 1_000_000.0
-        self.db = Database(":memory:")
-        self.db.set_setting("armed", "1" if armed else "0")
-        self.hub = Hub(Settings(_env_file=None), self.db, self._publish, clock=lambda: self.now)
-        self.hub.clients.add(self)
-        for name in ("set_actuator", "set_door", "set_armed"):
-            self._record_calls(name)
-
-    def _publish(self, topic, payload, retain=False):
-        self.published.append((topic, payload))
-        return self.reachable
-
-    def _record_calls(self, name):
-        real = getattr(self.hub, name)
-
-        def recorded(*args):
-            self.calls.append((name, *args))
-            return real(*args)
-
-        setattr(self.hub, name, recorded)
-
-    async def send_json(self, message):
-        self.broadcasts.append(message)
-
-    def message(self, topic, data):
-        """A message from a board."""
-        self.loop.run_until_complete(self.hub.handle_message(topic, json.dumps(data).encode()))
-
-    def with_readings(self):
-        self.message("home/env/bathroom", {"temp_c": 24.3, "humidity": 58})
-        self.message("home/plant/soil", {"plants": [{"id": 1, "moisture_pct": 12}, {"id": 2, "moisture_pct": 48}]})
-        self.message("home/door/state", {"locked": True})
-        for name in ("light", "fan", "heater", "buzzer"):
-            self.message(f"home/actuator/{name}/state", {"on": False})
-        return self
-
-    def say(self, text):
-        return self.loop.run_until_complete(jarvis.run(self.hub, text))
-
-    def everything(self):
-        """All that a command could change: messages, Hub calls, live updates, the state, and every row saved."""
-        return copy.deepcopy((self.published, self.calls, self.broadcasts, self.hub.snapshot(), list(self.db._conn.iterdump())))
-
-    def sent(self, topic):
-        return [payload for t, payload in self.published if t == topic]
-
-
 @pytest.fixture(scope="module")
 def loop():
     loop = asyncio.new_event_loop()
@@ -186,7 +133,7 @@ def loop():
 
 @pytest.fixture()
 def house(loop):
-    return House(loop).with_readings()
+    return House(loop).with_everything()  # silencing the alarm needs every safety sensor and board to be confirmed
 
 
 def assert_nothing_happens(loop, text, ok=False):
@@ -373,9 +320,11 @@ def test_a_sent_command_is_never_reported_as_done(house, text, reply):
 
 def test_the_device_state_only_changes_when_the_board_reports_it(house):
     house.say("turn on the fan")
-    assert house.say("is the fan on").text == "The fan is off."
+    assert house.say("is the fan on").text == (
+        "The fan was last reported as off just now. A command to turn it on was sent just now, but it is not confirmed yet."
+    )
     house.message("home/actuator/fan/state", {"on": True})
-    assert house.say("is the fan on").text == "The fan is on."
+    assert house.say("is the fan on").text == "The fan was last reported as on just now."
 
 
 def test_toggling_needs_a_known_state(loop, house):
@@ -482,6 +431,12 @@ def test_the_security_screen_can_still_disarm_but_jarvis_cannot(client):
     assert client.get("/api/state", headers=AUTH).json()["armed"] is False
 
 
+def assert_only_the_hub_refused(house, before):
+    """The safety rules are in the Hub, so JARVIS has to ask it once. Nothing else may have changed."""
+    assert house.calls.pop() == ("set_actuator", "buzzer", ActuatorCommand(action="off"))
+    assert house.everything() == before
+
+
 def test_the_alarm_is_not_silenced_while_a_critical_alert_is_open(house):
     alert = house.db.add_alert(house.now, "intrusion", "critical", "Possible intruder", {})
     for n in range(60):  # newer alerts must not hide it
@@ -489,7 +444,7 @@ def test_the_alarm_is_not_silenced_while_a_critical_alert_is_open(house):
     before = house.everything()
     reply = house.say("silence the alarm")
     assert reply.ok is False and "critical alert" in reply.text and "press Got it" in reply.text and "not done anything" in reply.text
-    assert house.everything() == before
+    assert_only_the_hub_refused(house, before)
 
     house.db.ack_alert(alert)  # done on the Alerts screen; the warnings are still open
     assert house.say("silence the alarm").ok is True
@@ -504,7 +459,7 @@ def test_the_alarm_is_not_silenced_while_a_fire_sensor_shows_danger(house, readi
     before = house.everything()
     reply = house.say("silence the alarm")
     assert reply.ok is False and "flame or gas" in reply.text
-    assert house.everything() == before
+    assert_only_the_hub_refused(house, before)
 
     house.message("home/sensor/fire", {"flame": False, "gas_level": 8})
     assert house.say("silence the alarm").ok is True
@@ -654,3 +609,47 @@ def test_other_questions_are_not_understood_and_change_nothing(loop, text):
 def test_text_without_words_changes_nothing(loop, text):
     assert interpret(text).kind == "empty"
     assert_nothing_happens(loop, text)
+
+
+# ==== The server passes on what the broker connection tells it ==========================================
+
+
+def test_the_server_connects_the_broker_to_the_tools(monkeypatch):
+    bridges = []
+
+    class Bridge:
+        connected = False
+
+        def __init__(self, settings):
+            bridges.append(self)
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+
+        def publish(self, topic, payload, retain=False):
+            return True
+
+    monkeypatch.setattr(main, "MqttBridge", Bridge)
+    monkeypatch.setattr(main.settings, "mqtt_enabled", True)
+    with TestClient(app) as client:
+        tools, bridge = app.state.hub.tools, bridges[0]
+
+        def mqtt():
+            return tools.get_connectivity_status()["mqtt"]["status"]
+
+        assert mqtt() == "disconnected"  # until the broker says otherwise
+        bridge.on_connected()
+        assert mqtt() == "connected"
+        bridge.on_message("home/door/state", b'{"locked": true}', True)
+        bridge.on_message("home/actuator/fan/state", b'{"on": true}', False)
+        for _ in range(100):  # the messages are handled on the server's own loop
+            client.get("/api/health")
+            if tools.get_device_status()["devices"]["fan"]["state"]:
+                break
+        assert (tools.get_door_status()["state"], tools.get_door_status()["status"]) == ("locked", "unknown_time")
+        assert tools.get_device_status()["devices"]["fan"]["status"] == "reported"
+        bridge.on_disconnected()
+        assert mqtt() == "disconnected"

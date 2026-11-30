@@ -1,11 +1,7 @@
-import { Text, View } from 'react-native';
-
-import { Button, Card, Label, Meter, Muted, Screen, SwitchRow, Title } from '@/components/ui';
+import { SoilCard } from '@/components/live-readings';
+import { Button, Card, Label, Muted, Screen, SwitchRow, Title } from '@/components/ui';
 import { useConnection } from '@/lib/connection';
-import { num } from '@/lib/format';
-import { colors } from '@/theme';
 
-const DRY_BELOW = 25;
 const WATER_SECONDS = 10;
 
 export default function Plants() {
@@ -16,27 +12,7 @@ export default function Plants() {
     <Screen>
       <Title>Plants</Title>
 
-      <Card>
-        <Label>Soil moisture</Label>
-        {snapshot?.soil.length ? (
-          snapshot.soil.map((p) => {
-            const dry = p.moisture_pct < DRY_BELOW;
-            return (
-              <View key={p.id} style={{ gap: 6 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={{ color: colors.text, fontSize: 16 }}>Plant {p.id}</Text>
-                  <Text style={{ color: dry ? colors.warning : colors.muted, fontSize: 15 }}>
-                    {num(p.moisture_pct)}%{dry ? ' · dry' : ''}
-                  </Text>
-                </View>
-                <Meter value={p.moisture_pct} color={dry ? colors.warning : colors.accent} />
-              </View>
-            );
-          })
-        ) : (
-          <Muted>No plant readings yet.</Muted>
-        )}
-      </Card>
+      <SoilCard meters />
 
       <Card>
         <Label>Watering</Label>

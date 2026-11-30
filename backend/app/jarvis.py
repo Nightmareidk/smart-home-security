@@ -10,19 +10,24 @@ system" contains all the words of "arm the system".
 
 Jarvis never unlocks the door and never turns security off. It does not know who is speaking: the wake word
 only wakes it up, it does not check whose voice it is. Anything allowed here can be done by anyone it hears.
+
+For questions, this file only works out what was asked. The facts come from house_tools.py, which can only read,
+and the words of the answer come from jarvis_answers.py.
 """
 import re
 from dataclasses import dataclass
 
-from .hub import CommandFailed, CommandRefused, Hub
+from . import jarvis_answers as answers
+from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
 from .models import ActuatorCommand, DoorCommand
 
 WATER_SECONDS = 10
 
 HELP_TEXT = (
     "I can switch the light, grow light, fan, humidifier and heater, water the plants, lock the door, "
-    "arm the security, silence the alarm, and tell you the temperature, humidity, mold risk, plants, door, "
-    "who is home and any alerts. Give me one clear command at a time. "
+    "arm the security, silence the alarm, and tell you the temperature, humidity, air quality, mold risk, plants, "
+    "devices, door, security, fire and gas sensors, connections, who is home and any alerts. "
+    "Give me one clear command at a time. "
     "I cannot unlock the door or turn security off."
 )
 
@@ -40,7 +45,7 @@ DEVICE_NAMES = {
     "lights": "light",
     "lamp": "light",
 }
-NICE = {"light": "light", "growlight": "grow light", "fan": "fan", "humidifier": "humidifier", "heater": "heater"}
+NICE = answers.DEVICES
 
 
 @dataclass(frozen=True)
@@ -48,7 +53,7 @@ class Intent:
     kind: str
     device: str | None = None
     on: bool | None = None
-    reason: str | None = None  # only used to choose the words of the reply
+    reason: str | None = None  # what exactly was asked, or why it was refused. It only changes the reply
 
 
 @dataclass
@@ -136,7 +141,17 @@ ADVICE = re.compile(r"^(?:why|when|where|should|shall)\b|\bhow (?:to|do i|do you
 DEVICE = re.compile(r"\b(" + "|".join(sorted(DEVICE_NAMES, key=len, reverse=True)) + r")\b")
 ON = re.compile(r"\b(?:on|start|enable|activate)\b")
 OFF = re.compile(r"\b(?:off|stop|disable|deactivate|kill)\b")
-STATE_QUESTION = re.compile(r"\b(?:on|off)(?: now| right now| currently| at the moment| today| in the \w+)*[?.!]*$")
+STATE_QUESTION = re.compile(
+    r"\b(?:on|off|running|working|spinning)(?: now| right now| currently| at the moment| today| in the \w+)*[?.!]*$"
+)
+# These can also be asked about. They are not in DEVICE_NAMES, because everything in there can be switched.
+ASKED_DEVICES = {
+    **DEVICE_NAMES, "fans": "fan", "heaters": "heater", "humidifiers": "humidifier", "grow lights": "growlight",
+    "pump": "pump", "water pump": "pump", "buzzer": "buzzer", "siren": "buzzer",
+}
+ASKED_DEVICE = re.compile(r"\b(" + "|".join(sorted(ASKED_DEVICES, key=len, reverse=True)) + r")\b")
+ALL_DEVICES = re.compile(r"\b(?:devices?|appliances?)\b|^what(?:'s| is| are) (?:currently )?(?:turned |switched )?(?:on|off)\b")
+DEVICE_STATE = re.compile(r"\b(?:status|state)\b")
 
 # Signs that someone is talking about controlling something.
 CONTROL_WORD = re.compile(
@@ -183,23 +198,60 @@ SUBJECT = re.compile(
     r"home|house|alerts?|warnings?|notifications?|alarm|security|system|readings?|sensors?|fire|gas|pump)\b"
 )
 
+# Danger, and the connections that every reading depends on.
+DANGER = re.compile(
+    r"\b(?:safe|safety|fires?|flames?|smoke|gas|dangers?|dangerous|emergency|emergencies|hazards?)\b"
+)
+CONNECTION = re.compile(
+    r"\b(?:mqtt|broker|connected|disconnected|connection|connections|connectivity|online|offline)\b"
+    r"|\b(?:sensors?|boards?|hardware|cameras?)\b.*\b(?:working|responding|reporting)\b"
+)
+DATA = r"(?:sensors?|readings?|boards?|data|temperature|humidity|soil|flame|gas)"
+LAST_REPORT = re.compile(
+    rf"^when (?:did|was|were)\b.*\b{DATA}\b.*\b(?:report|reported|update|updated|send|sent|arrive|arrived|received)\b"
+    rf"|^how (?:old|recent|current) (?:is|are)\b.*\b{DATA}\b"
+)
+NO_DATA = re.compile(
+    rf"^why\b(?=.*\b(?:{DATA}|updates?|hardware|mqtt|broker|camera)\b)"
+    r"(?=.*(?:\b(?:no|not|missing|old|outdated|stopped|offline|disconnected)\b|n't\b))"
+)
+
+# The environment sensors, and the words that ask for each of them.
+ENVIRONMENT = {
+    "temperature": re.compile(r"\b(?:temperature|temp|warm|hot|cold|degrees)\b"),
+    "humidity": re.compile(r"\b(?:humidity|humid)\b"),
+    "air_quality": re.compile(r"\bair quality\b"),
+    "pressure": re.compile(r"\bpressure\b"),
+}
+OUTSIDE = re.compile(r"\b(?:outside|outdoors?|weather)\b")  # there is no sensor there
+
 # What a question is about. The first match wins.
 QUESTION_TOPICS = (
+    ("ask_connection", CONNECTION),
+    ("ask_safety", DANGER),
     ("ask_mold", re.compile(r"\bmou?ld\b")),
-    ("ask_env", re.compile(r"\b(?:temperature|humidity|humid|warm|hot|cold|climate|degrees)\b")),
+    ("ask_env", re.compile(r"\b(?:temperature|temp|humidity|humid|warm|hot|cold|climate|degrees|air quality|pressure)\b")),
     ("ask_plants", re.compile(r"\b(?:plants?|soil|moisture|thirsty)\b")),
+    ("ask_status", re.compile(r"\b(?:everything|all)\b.*\b(?:ok|okay|fine|good|alright|well)\b")),
+    ("ask_security", re.compile(r"\b(?:dis)?armed\b")),
     ("ask_door", re.compile(r"\bdoor\b|\blocked\b")),
     ("ask_people", re.compile(r"\bwho\b|\banyone\b|\bhome\b")),
     ("ask_alerts", re.compile(r"\b(?:alerts?|warnings?|notifications?)\b")),
-    ("ask_status", re.compile(r"\b(?:everything|all)\b.*\b(?:ok|okay|fine|good|alright)\b|\bstatus\b|\bhouse\b")),
+    ("ask_security", SECURITY),
+    ("ask_env", re.compile(r"\b(?:environment|conditions|bathroom|room)\b")),
+    ("ask_status", re.compile(r"\bstatus\b|\bhouse\b")),
 )
 # The same for words that are not a question, such as "temperature" or "status".
 OTHER_TOPICS = (
+    ("ask_connection", re.compile(r"\b(?:mqtt|broker|connection|connections|connectivity|online|offline)\b")),
+    ("ask_safety", DANGER),
     ("ask_mold", re.compile(r"\bmou?ld\b")),
-    ("ask_env", re.compile(r"\b(?:temperature|humidity|climate)\b")),
+    ("ask_env", re.compile(r"\b(?:temperature|humidity|climate|air quality|air pressure)\b")),
     ("ask_plants", re.compile(r"\b(?:plants?|soil)\b")),
+    ("ask_door", re.compile(r"\bdoor\b")),
     ("ask_people", re.compile(r"\bwho\b.*\b(?:home|here)\b|\banyone\b")),
     ("ask_alerts", re.compile(r"\balerts?\b")),
+    ("ask_security", SECURITY),
     ("ask_status", re.compile(r"\bstatus\b")),
 )
 
@@ -229,7 +281,7 @@ def interpret(text: str) -> Intent:
 
     # It is not a command, so from here on Jarvis can only answer, ask or refuse.
     t = re.sub(f"^{POLITE_START}", "", t)
-    if re.search(r"\bhelp\b|what can you do", t):
+    if re.search(r"\bhelp\b|what can you do", t) and not DANGER.search(t):  # "help, there is a fire" is not a question about commands
         return Intent("help")
     if QUESTION.match(t):
         return _interpret_question(t)
@@ -241,27 +293,62 @@ def interpret(text: str) -> Intent:
         return Intent("rejected", reason=_why_rejected(t))
     if _is_about_another_time(t):
         return Intent("history")
+    if DEVICE_STATE.search(t):  # "fan status"
+        device = _find_device_question(t)
+        if device:
+            return device
     return _find_topic(t, OTHER_TOPICS)
 
 
 def _interpret_question(t: str) -> Intent:
+    if LAST_REPORT.search(t) and not OTHER_TIME.search(t):  # "when did the sensors last report" is about now
+        return Intent("ask_connection", reason="when")
     if _is_about_another_time(t):
         return Intent("history")
-    if ADVICE.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
-        return Intent("rejected", reason="question")
     if CONTROL_IN_QUESTION.search(t) and _mentions_control(t):  # "is it safe to turn on the heater"
         return Intent("rejected", reason="question")
-    devices = _find_devices(t)
-    if len(devices) == 1 and STATE_QUESTION.search(t):
-        return Intent("ask_device", device=devices.pop())
-    return _find_topic(t, QUESTION_TOPICS)
+    if NO_DATA.search(t):
+        return Intent("ask_connection", reason="why")
+    if ADVICE.search(t) and not DANGER.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
+        return Intent("rejected", reason="question")
+    return _find_device_question(t) or _find_topic(t, QUESTION_TOPICS)
+
+
+def _find_device_question(t: str) -> Intent | None:
+    devices = {ASKED_DEVICES[name] for name in ASKED_DEVICE.findall(t)}
+    if not (STATE_QUESTION.search(t) or (devices and DEVICE_STATE.search(t))):
+        return None
+    if len(devices) == 1:
+        return Intent("ask_device", device=devices.pop(), reason="working" if re.search(r"\b(?:working|spinning)\b", t) else None)
+    if devices or ALL_DEVICES.search(t):
+        return Intent("ask_devices", reason=" ".join(sorted(devices)))
+    return None
 
 
 def _find_topic(t: str, topics: tuple) -> Intent:
     for kind, pattern in topics:
         if pattern.search(t):
-            return Intent(kind, reason="today" if re.search(r"\btoday\b", t) else None)
+            if kind == "ask_env" and OUTSIDE.search(t):
+                return Intent("unknown")
+            return Intent(kind, reason=_find_detail(kind, t))
     return Intent("unknown")
+
+
+def _find_detail(kind: str, t: str) -> str | None:
+    """What exactly was asked about. It only makes the answer more to the point."""
+    if kind == "ask_env":
+        asked = [name for name, words in ENVIRONMENT.items() if words.search(t)]
+        return asked[0] if len(asked) == 1 else None
+    if kind == "ask_safety":
+        fire, gas = re.search(r"\b(?:fires?|flames?)\b", t), re.search(r"\bgas\b", t)
+        return "flame" if fire and not gas else "gas" if gas and not fire else None
+    if kind == "ask_connection":
+        return "mqtt" if re.search(r"\b(?:mqtt|broker)\b", t) else None
+    if kind == "ask_door":
+        return "open" if re.search(r"\b(?:open|opened|closed|shut)\b", t) else None
+    if kind == "ask_alerts":
+        return "today" if re.search(r"\btoday\b", t) else "critical" if re.search(r"\bcritical\b", t) else None
+    return None
 
 
 def _find_devices(t: str) -> set[str]:
@@ -294,92 +381,49 @@ def _is_about_another_time(t: str) -> bool:
     return bool(OTHER_TENSE.search(t) and (SUBJECT.search(t) or DEVICE.search(t)))
 
 
-# ---------------------------------------------------------------- answers
-def _env_text(snap: dict) -> str:
-    env = snap["env"]
-    if "temp_c" not in env:
-        return "I do not have a reading from the bathroom yet."
-    return f"It is {env['temp_c']:.1f} degrees and {env['humidity']:.0f} percent humidity."
-
-
-def _mold_text(snap: dict, hub: Hub) -> str:
-    env, mold = snap["env"], snap["mold"]
-    if "humidity" not in env:
-        return "I do not have a reading from the bathroom yet."
-    hum, temp = env["humidity"], env["temp_c"]
-    if mold["risk"]:
-        return f"Yes, there is a mold risk. Humidity is {hum:.0f} percent at {temp:.0f} degrees. Turn on the fan or open a window."
-    if hum >= hub.s.mold_humidity_min and hub.s.mold_temp_min <= temp <= hub.s.mold_temp_max:
-        return f"Conditions are building: {hum:.0f} percent humidity at {temp:.0f} degrees. Not an alert yet."
-    return f"No mold risk right now. Humidity is {hum:.0f} percent."
-
-
-def _plants_text(snap: dict, hub: Hub) -> str:
-    soil = snap["soil"]
-    if not soil:
-        return "I do not have plant readings yet."
-    parts = []
-    for p in soil:
-        dry = " and dry" if p["moisture_pct"] < hub.s.soil_dry_pct else ""
-        parts.append(f"plant {p['id']} is at {p['moisture_pct']:.0f} percent{dry}")
-    return ", ".join(parts).capitalize() + "."
-
-
-def _people_text(snap: dict) -> str:
-    home = [p["name"].title() for p in snap["people"] if p["present"]]
-    if not home:
-        return "I have not recognised anyone at home."
-    return f"{_join(home)} {'is' if len(home) == 1 else 'are'} home."
-
-
-def _join(items: list[str]) -> str:
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
-
-
-def _alerts_text(hub: Hub, today: bool) -> str:
-    limits = " I can only check open alerts, not alerts from a certain day." if today else ""
-    open_alerts = hub.db.alerts(5, only_open=True)
-    if not open_alerts:
-        return f"There are no open alerts.{limits}"
-    first = open_alerts[0]
-    more = f" There are {len(open_alerts)} open alerts." if len(open_alerts) > 1 else ""
-    return f"Latest open alert: {first['message']}{more}{limits}"
-
-
-def _status_text(snap: dict, hub: Hub) -> str:
-    bits = [f"The system is {'armed' if snap['armed'] else 'disarmed'}."]
-    locked = snap["door"]["locked"]
-    bits.append("The door is locked." if locked else "The door is unlocked." if locked is False else "I do not know the door state.")
-    bits.append("There is a mold risk." if snap["mold"]["risk"] else "No mold risk.")
-    offline = [n for n, up in snap["nodes"].items() if not up]
-    if offline:
-        bits.append(f"{_join(offline)} board is offline.")
-    n_open = len(hub.db.alerts(50, only_open=True))
-    bits.append(f"{n_open} open alert{'s' if n_open != 1 else ''}." if n_open else "No open alerts.")
-    return " ".join(bits)
-
-
 # ---------------------------------------------------------------- doing it
 def _sent(what: str, kind: str) -> Reply:
     """The message was accepted for sending. Only a state message from the board can show that it worked."""
     return Reply(True, f"I sent the command to {what}. It is not confirmed yet.", kind)
 
 
-def _why_not_silence(hub: Hub) -> str | None:
-    """Jarvis cannot tell who is speaking, so an intruder must not be able to stop the alarm by talking."""
-    fire = hub.state.fire
-    if fire.get("flame") or fire.get("gas_level", 0) >= hub.s.gas_alert_level:
-        return "The last flame or gas reading shows danger, so I have not silenced the alarm."
-    # A limit of -1 means all of them. A newer warning must not hide an older critical alert.
-    if any(alert["severity"] == "critical" for alert in hub.db.alerts(-1, only_open=True)):
-        return "There is an open critical alert, so I have not done anything. Check the house, then press Got it on the alert in the app."
+def _answer(hub: Hub, intent: Intent) -> str | None:
+    """The answer to a question, or None if the intent is not a question. It only reads."""
+    tools, about = hub.tools, intent.reason
+    match intent.kind:
+        case "ask_env":
+            return answers.environment(tools.get_environment_status(), about)
+        case "ask_mold":
+            return answers.mold(tools.get_environment_status())
+        case "ask_plants":
+            return answers.plants(tools.get_plant_status())
+        case "ask_device":
+            return answers.device(tools.get_device_status()["devices"][intent.device], working=about == "working")
+        case "ask_devices":
+            return answers.devices(tools.get_device_status(), (about or "").split())
+        case "ask_door":
+            return answers.door(tools.get_door_status(), about_open=about == "open")
+        case "ask_security":
+            return answers.security(tools.get_security_status())
+        case "ask_safety":
+            return answers.safety(tools.get_fire_and_gas_status(), tools.get_open_alerts(), about)
+        case "ask_alerts":
+            return answers.alerts(tools.get_open_alerts(), about)
+        case "ask_connection":
+            return answers.connection(tools.get_connectivity_status(), about)
+        case "ask_status":
+            return answers.summary(tools.get_house_summary())
+        case "ask_people":
+            return answers.people(hub.snapshot()["people"])
     return None
 
 
 async def run(hub: Hub, text: str) -> Reply:
     intent = interpret(text)
     kind = intent.kind
-    snap = hub.snapshot()
+    answer = _answer(hub, intent)
+    if answer is not None:
+        return Reply(True, answer, kind)
     try:
         if kind == "empty":
             return Reply(False, "I did not hear anything.", kind)
@@ -410,40 +454,20 @@ async def run(hub: Hub, text: str) -> Reply:
             hub.set_actuator("pump", ActuatorCommand(action="on", seconds=WATER_SECONDS))
             return _sent(f"run the pump for {WATER_SECONDS} seconds", kind)
         if kind == "silence":
-            problem = _why_not_silence(hub)
-            if problem:
-                return Reply(False, problem, kind)
+            # Jarvis cannot tell who is speaking, so the Hub refuses this unless it is safe (see alarm.py).
             hub.set_actuator("buzzer", ActuatorCommand(action="off"))
             return _sent("silence the alarm", kind)
         if kind in ("actuator", "actuator_toggle"):
             device, on = NICE[intent.device], intent.on
             if kind == "actuator_toggle":
-                state = snap["actuators"].get(intent.device)
+                state = hub.state.actuators.get(intent.device)
                 if state is None:
                     return Reply(False, f'I do not know if the {device} is on or off, so I have not done anything. Please say "turn on the {device}" or "turn off the {device}".', kind)
                 on = not state
             hub.set_actuator(intent.device, ActuatorCommand(action="on" if on else "off"))
             return _sent(f"turn {'on' if on else 'off'} the {device}", kind)
-        if kind == "ask_device":
-            state = snap["actuators"].get(intent.device)
-            if state is None:
-                return Reply(True, f"I do not know yet if the {NICE[intent.device]} is on.", kind)
-            return Reply(True, f"The {NICE[intent.device]} is {'on' if state else 'off'}.", kind)
-        if kind == "ask_env":
-            return Reply(True, _env_text(snap), kind)
-        if kind == "ask_mold":
-            return Reply(True, _mold_text(snap, hub), kind)
-        if kind == "ask_plants":
-            return Reply(True, _plants_text(snap, hub), kind)
-        if kind == "ask_door":
-            locked = snap["door"]["locked"]
-            return Reply(True, "The door is locked." if locked else "The door is unlocked." if locked is False else "I do not know the door state yet.", kind)
-        if kind == "ask_people":
-            return Reply(True, _people_text(snap), kind)
-        if kind == "ask_alerts":
-            return Reply(True, _alerts_text(hub, today=intent.reason == "today"), kind)
-        if kind == "ask_status":
-            return Reply(True, _status_text(snap, hub), kind)
+    except SilenceRefused as e:
+        return Reply(False, f"I have not done anything. {e}", kind)
     except CommandRefused as e:
         return Reply(False, str(e), kind)
     except CommandFailed:

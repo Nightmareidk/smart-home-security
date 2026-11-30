@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 ACTUATORS = ("light", "growlight", "pump", "fan", "humidifier", "heater", "buzzer")
 ActuatorName = Literal["light", "growlight", "pump", "fan", "humidifier", "heater", "buzzer"]
@@ -27,6 +27,18 @@ class DoorCommand(Strict):
 
 class ArmedCommand(Strict):
     armed: bool
+
+
+class SilenceCommand(Strict):
+    # The person has to confirm it in the app. There is no way to skip the safety rules (see alarm.py).
+    confirm: StrictBool
+
+    @field_validator("confirm")
+    @classmethod
+    def _must_be_confirmed(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Silencing the alarm must be confirmed.")
+        return value
 
 
 class JarvisRequest(Strict):

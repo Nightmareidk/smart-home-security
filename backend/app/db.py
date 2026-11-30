@@ -159,6 +159,38 @@ class Database:
         sql += " ORDER BY id DESC LIMIT ?"
         return [self._alert_row(r) for r in self._all(sql, (limit,))]
 
+    def open_alert_summary(self) -> dict:
+        """How many open alerts there are of each kind, however many that is, and the latest ones."""
+        with self.reader() as conn:
+            groups = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT severity, type, COUNT(*) AS count, MAX(id) AS last_id "
+                    "FROM alerts WHERE acknowledged = 0 GROUP BY severity, type"
+                )
+            ]
+
+            def latest(ids: list[int]) -> dict | None:
+                return self._alert_row(conn.execute("SELECT * FROM alerts WHERE id = ?", (max(ids),)).fetchone()) if ids else None
+
+            return {
+                "groups": groups,
+                "latest": latest([g["last_id"] for g in groups]),
+                "latest_critical": latest([g["last_id"] for g in groups if g["severity"] == "critical"]),
+            }
+
+    def open_critical_alerts(self, limit: int, before: int | None) -> tuple[int, list[dict]]:
+        """How many critical alerts are open, and some of them, newest first. "before" continues from an alert's id,
+        so new alerts cannot move the next page."""
+        which = "FROM alerts WHERE severity = 'critical' AND acknowledged = 0"
+        with self.reader() as conn:
+            total = conn.execute(f"SELECT COUNT(*) {which}").fetchone()[0]
+            rows = conn.execute(
+                f"SELECT * {which} AND (:before IS NULL OR id < :before) ORDER BY id DESC LIMIT :limit",
+                {"before": before, "limit": limit},
+            )
+            return total, [self._alert_row(r) for r in rows]
+
     def ack_alert(self, alert_id: int) -> bool:
         cur = self._run("UPDATE alerts SET acknowledged = 1 WHERE id = ?", (alert_id,))
         return cur.rowcount > 0

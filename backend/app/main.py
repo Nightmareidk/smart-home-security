@@ -8,12 +8,14 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .config import Settings
 from .db import Database
-from .hub import CommandFailed, CommandRefused, Hub
+from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
 from . import analytics, jarvis
-from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisRequest, LabResult
+from .alarm import silence_problems
+from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisRequest, LabResult, SilenceCommand
 from .mqtt import MqttBridge
 from .version import __version__
 
@@ -32,8 +34,8 @@ async def lifespan(app: FastAPI):
     hub = Hub(settings, db, bridge.publish if bridge else (lambda *a, **k: False))
     loop = asyncio.get_running_loop()
     if bridge:
-        bridge.on_message = lambda topic, payload: asyncio.run_coroutine_threadsafe(hub.handle_message(topic, payload), loop)
-        bridge.on_connected = hub.publish_armed
+        bridge.on_message = lambda *message: asyncio.run_coroutine_threadsafe(hub.handle_message(*message), loop)
+        bridge.on_connected, bridge.on_disconnected = hub.mqtt_up, hub.mqtt_down
         bridge.start()
     ticker = asyncio.create_task(hub.run_ticker())
     app.state.hub, app.state.bridge = hub, bridge
@@ -102,10 +104,20 @@ async def alerts(hub: HubDep, limit: Annotated[int, Query(ge=1, le=200)] = 50, o
     return hub.db.alerts(limit, only_open=open)
 
 
+# The ordinary list only has the newest alerts, so an older critical alert might not be in it. This has all of them,
+# in pages. A plain "def" for the same reason as analytics below.
+@app.get("/api/alerts/critical", dependencies=[Auth])
+def critical_alerts(hub: HubDep, limit: Annotated[int, Query(ge=1, le=200)] = 50, before: Annotated[int | None, Query(ge=1)] = None):
+    total, found = hub.db.open_critical_alerts(limit + 1, before)  # one extra, to know if there is another page
+    page = found[:limit]
+    return {"total": total, "alerts": page, "next_before": page[-1]["id"] if len(found) > limit else None}
+
+
 @app.post("/api/alerts/{alert_id}/ack", dependencies=[Auth])
 async def ack_alert(alert_id: int, hub: HubDep):
     if not hub.db.ack_alert(alert_id):
         raise HTTPException(status_code=404, detail="No such alert")
+    await hub.broadcast({"type": "acknowledged", "data": {"id": alert_id}})
     return {"ok": True}
 
 
@@ -141,6 +153,29 @@ async def actuator(name: ActuatorName, cmd: ActuatorCommand, hub: HubDep):
         raise HTTPException(status_code=403, detail=str(e))
     except CommandFailed as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/api/alarm", dependencies=[Auth])
+async def alarm(hub: HubDep):
+    problems = silence_problems(hub.tools)
+    return {"can_silence": not problems, "reasons": problems, "alarm": hub.tools.get_device_status()["devices"]["buzzer"]}
+
+
+# The Hub checks the safety rules again here, whatever the app showed. This must stay "async def": it then runs on the
+# same loop as the messages from the house, so none of them can arrive between the check and the command.
+@app.post("/api/alarm/silence", dependencies=[Auth])
+async def silence_alarm(cmd: SilenceCommand, hub: HubDep):
+    try:
+        hub.set_actuator("buzzer", ActuatorCommand(action="off"))
+    except SilenceRefused as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "reasons": e.problems})
+    except CommandFailed as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    return {
+        "result": "sent",
+        "message": "The command was sent, but the alarm has not confirmed it yet.",
+        "alarm": hub.tools.get_device_status()["devices"]["buzzer"],
+    }
 
 
 @app.post("/api/door", dependencies=[Auth])
@@ -184,7 +219,7 @@ async def live(ws: WebSocket, token: str | None = None):
     await ws.accept()
     hub.clients.add(ws)
     try:
-        await ws.send_json({"type": "state", "data": hub.snapshot()})
+        await ws.send_json(hub.state_message())
         while True:
             await ws.receive_text()  # the app does not send anything; this just notices a disconnect
     except WebSocketDisconnect:

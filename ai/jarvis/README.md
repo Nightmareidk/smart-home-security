@@ -62,6 +62,11 @@ Start the house server and message broker first (see `docs/RUNNING.md`).
 "Silence the alarm" · "What is the temperature?" · "Is there a mold risk?" · "How are the plants?" · "Who is home?" ·
 "Any alerts?" · "Is everything okay?" · "Help". "Unlock the door" and "disarm the system" are refused.
 
+You can also ask: "What is the humidity?" · "How is the room environment?" · "Is the fan running?" ·
+"Which devices are on?" · "Is the system armed?" · "Is there a fire?" · "Is there a gas leak?" · "Is my house safe?" ·
+"Is the hardware online?" · "Is the MQTT broker connected?" · "When did the sensors last report?" ·
+"Why am I not receiving sensor readings?"
+
 - **Give one complete command.** Jarvis only does something when the whole sentence is a command it knows. You can add
   polite words, as in "Hey Jarvis, can you please turn on the fan?". Sentences such as "don't turn on the fan", "turn on
   the fan tomorrow" or "turn on the fan and the light" do nothing. Every allowed command is in `COMMANDS` in
@@ -69,6 +74,8 @@ Start the house server and message broker first (see `docs/RUNNING.md`).
 - **"I sent the command ... It is not confirmed yet"** means that the message was accepted for sending. It does not
   mean that the device has changed. Ask, for example, "Is the fan on?" to hear the last state that the board reported.
 - **Jarvis only knows the latest readings.** For past readings, use the Analytics screen in the app.
+- **Jarvis says how old its information is.** It does not give an old reading as the current one, and it never says
+  that the house is safe. `docs/HOUSE_TOOLS.md` explains the rules.
 
 ## Who can use Jarvis
 
@@ -76,7 +83,9 @@ Jarvis does not know who is speaking, and everyone with the server token can do 
 
 - It can arm security, but it cannot turn it off. Use the Security screen in the app.
 - It cannot unlock the door.
-- It does not silence the alarm while a critical alert is open, or while the last flame or gas reading shows danger.
+- It does not silence the alarm while a critical alert is open, or while the last flame or gas reading shows danger,
+  even if that reading is old. It also needs fresh flame and gas readings, and the broker and both boards must be
+  connected. The app follows the same rules.
   First check the house. Then press **Got it** on the critical alert in the app.
 
 Anyone near the microphone can still switch devices, water the plants, lock the door, arm security, silence the alarm

@@ -1,5 +1,11 @@
-from pydantic import model_validator
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+ReadingSource = Literal["environment", "soil", "fire"]
 
 
 class Settings(BaseSettings):
@@ -21,6 +27,12 @@ class Settings(BaseSettings):
     db_path: str = "data/home.db"
     reading_store_interval: float = 10.0
 
+    # A sensor reading older than this is not given as the current one. The boards should send one every 2 to 10
+    # seconds (docs/CONTRACT.md). 60 is a first choice: the hardware team still has to confirm it.
+    reading_fresh_seconds: Seconds = 60.0
+    # Only for sources that need a different limit, for example {"soil": 600}.
+    reading_fresh_seconds_by_source: dict[ReadingSource, Seconds] = {}
+
     # Mold risk: damp and warm for long enough. Short on purpose so it can be shown in a demo.
     mold_humidity_min: float = 70.0
     mold_temp_min: float = 20.0
@@ -37,6 +49,9 @@ class Settings(BaseSettings):
     present_timeout: float = 600.0
     # An unnamed "person" seen this soon after a known person is treated as that same person.
     known_grace_seconds: float = 15.0
+
+    def fresh_seconds(self, source: ReadingSource) -> float:
+        return self.reading_fresh_seconds_by_source.get(source, self.reading_fresh_seconds)
 
     @model_validator(mode="after")
     def _token_must_be_set_outside_dev(self):

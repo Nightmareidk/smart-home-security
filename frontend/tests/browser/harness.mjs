@@ -9,6 +9,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFil
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -63,7 +64,7 @@ function start(name, command, args, { env = {}, cwd = WORK } = {}) {
   started.set(name, p);
 }
 
-function runPython(args) {
+export function runPython(args) {
   const r = spawnSync(PYTHON, ['-B', ...args], { encoding: 'utf8', env: environment({}) });
   if (r.status !== 0) throw new Error(r.stderr || String(r.error));
   return r.stdout;
@@ -80,16 +81,21 @@ export async function stop(name) {
   await Promise.race([done, sleep(5000)]);
 }
 
-export async function startServer(name) {
+/** The temporary database of one of the servers. */
+export const database = (server) => path.join(WORK, `demo-${server}.db`);
+
+/** `extra` changes settings, for example { HOME_READING_FRESH_SECONDS: '5' }. */
+export async function startServer(name, extra = {}) {
   start(`server-${name}`, PYTHON, ['-B', '-m', 'uvicorn', 'app.main:app', '--app-dir', BACKEND, '--no-access-log', '--host', '127.0.0.1', '--port', String(PORT[name])], {
     env: {
       HOME_API_TOKEN: TOKEN,
-      HOME_DB_PATH: path.join(WORK, `demo-${name}.db`),
+      HOME_DB_PATH: database(name),
       HOME_CORS_ORIGINS: JSON.stringify([APP]),
       HOME_MQTT_ENABLED: String(name === 'demo'),
       HOME_MQTT_HOST: '127.0.0.1',
       HOME_MQTT_PORT: String(PORT.broker),
       HOME_RATE_LIMIT_PER_MINUTE: '5000',
+      ...extra,
     },
   });
   for (let i = 0; i < 60; i++) {
@@ -102,6 +108,50 @@ export async function startServer(name) {
     await sleep(300);
   }
   throw new Error(`the ${name} server did not start`);
+}
+
+export async function startBroker() {
+  const broker =
+    `import sys, asyncio; sys.path.insert(0, ${JSON.stringify(path.join(BACKEND, 'tools'))}); import dev_broker as b; ` +
+    `b.CONFIG['listeners']['default']['bind'] = '127.0.0.1:${PORT.broker}'; asyncio.run(b.main())`;
+  start('broker', PYTHON, ['-B', '-c', broker]);
+  for (let i = 0; i < 40 && !(await inUse(PORT.broker)); i++) await sleep(300);
+}
+
+export function startSimulator() {
+  start('simulator', PYTHON, ['-B', SIMULATOR, '--host', '127.0.0.1', '--port', String(PORT.broker)]);
+}
+
+/** Makes something happen in the simulator, for example "fire". See simulator/sim.py. */
+export function scenario(name) {
+  runPython([SIMULATOR, 'scenario', name, '--host', '127.0.0.1', '--port', String(PORT.broker)]);
+}
+
+/** Pretend boards (see boards.py). `commands` has every command the server has sent. Stop the simulator first. */
+export async function startBoards() {
+  const p = spawn(PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'boards.py'), String(PORT.broker)], { cwd: WORK, env: environment({}), windowsHide: true });
+  started.set('boards', p);
+  p.stderr.pipe(createWriteStream(path.join(WORK, 'boards.log'), { flags: 'a' }));
+  const waiting = new Map();
+  const boards = {
+    commands: [],
+    connected: 0,
+    send: (topic, payload, retain = false) =>
+      new Promise((resolve) => {
+        const id = waiting.size + Math.random();
+        waiting.set(id, resolve);
+        p.stdin.write(`${JSON.stringify({ id, topic, payload, retain })}\n`);
+      }),
+  };
+  createInterface({ input: p.stdout }).on('line', (line) => {
+    const message = JSON.parse(line);
+    if (message.connected) boards.connected += 1;
+    else if (message.command) boards.commands.push(message.command);
+    else waiting.get(message.done)?.();
+  });
+  for (let i = 0; i < 150 && !boards.connected; i++) await sleep(200);
+  if (!boards.connected) throw new Error('the pretend boards did not connect');
+  return boards;
 }
 
 async function startApp() {
@@ -152,21 +202,22 @@ con.close()
   );
   runPython([partial, BACKEND, path.join(WORK, 'demo-partial.db')]);
 
-  const broker =
-    `import sys, asyncio; sys.path.insert(0, ${JSON.stringify(path.join(BACKEND, 'tools'))}); import dev_broker as b; ` +
-    `b.CONFIG['listeners']['default']['bind'] = '127.0.0.1:${PORT.broker}'; asyncio.run(b.main())`;
-  start('broker', PYTHON, ['-B', '-c', broker]);
-  for (let i = 0; i < 40 && !(await inUse(PORT.broker)); i++) await sleep(300);
+  await startBroker();
   for (const name of SERVERS) await startServer(name);
-  start('simulator', PYTHON, ['-B', SIMULATOR, '--host', '127.0.0.1', '--port', String(PORT.broker)]);
+  startSimulator();
   await startApp();
 }
 
 export async function stopEverything() {
   for (const name of [...started.keys()].reverse()) await stop(name);
-  await sleep(1500);
-  const busy = [];
-  for (const port of Object.values(PORT)) if (await inUse(port)) busy.push(port);
+  // The browser can need a while to close if the computer is low on memory.
+  let busy = [];
+  for (const end = Date.now() + 30_000; ; ) {
+    await sleep(1000);
+    busy = [];
+    for (const port of Object.values(PORT)) if (await inUse(port)) busy.push(port);
+    if (!busy.length || Date.now() > end) break;
+  }
   console.log(busy.length ? `WARNING: ports still in use: ${busy.join(', ')}` : 'All test ports are free again.');
   try {
     rmSync(WORK, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
@@ -201,6 +252,10 @@ export class Page {
   lastBody = null; // the newest real or made-up analytics answer
   /** Given a request, can return { delay } and/or { status, body or raw } to replace the real answer. */
   handler = null;
+  /** The same for alerts and the alarm. { wait: promise } holds the answer. With { lost: true } the real server gets the request, but its answer is lost. */
+  safetyHandler = null;
+  safetyRequests = []; // every request for alerts and the alarm
+  frames = []; // every live message, and when it arrived
 
   #id = 0;
   #waiting = new Map();
@@ -228,7 +283,7 @@ export class Page {
     page.ws.onmessage = (m) => page.#receive(JSON.parse(m.data));
     for (const domain of ['Page', 'Runtime', 'Network']) await page.send(`${domain}.enable`);
     await page.size(390, 844);
-    await page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/analytics*' }] });
+    await page.send('Fetch.enable', { patterns: ['analytics', 'alerts', 'alarm'].map((name) => ({ urlPattern: `*/api/${name}*` })) });
     return page;
   }
 
@@ -256,6 +311,8 @@ export class Page {
       } catch {
         // not JSON, or the page has moved on
       }
+    } else if (method === 'Network.webSocketFrameReceived') {
+      this.frames.push({ at: Date.now(), data: p.response.payloadData });
     } else if (method === 'Fetch.requestPaused') {
       await this.#answer(p);
     }
@@ -266,10 +323,18 @@ export class Page {
       this.send('Fetch.continueRequest', { requestId }).catch(() => {});
       return;
     }
-    const entry = { url: request.url, range: new URL(request.url).searchParams.get('range'), auth: request.headers.Authorization };
-    this.requests.push(entry);
-    const plan = this.handler?.(entry) ?? {};
+    const { pathname, searchParams } = new URL(request.url);
+    const analytics = pathname === '/api/analytics';
+    const entry = { url: request.url, method: request.method, pathname, range: searchParams.get('range'), auth: request.headers.Authorization };
+    (analytics ? this.requests : this.safetyRequests).push(entry);
+    const plan = (analytics ? this.handler : this.safetyHandler)?.(entry) ?? {};
     if (plan.delay) await sleep(plan.delay);
+    await plan.wait;
+    if (plan.lost) {
+      await fetch(request.url, { method: request.method, headers: request.headers, body: request.postData });
+      this.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' }).catch(() => {});
+      return;
+    }
     const sent = plan.status
       ? this.send('Fetch.fulfillRequest', {
           requestId,

@@ -186,7 +186,7 @@ export async function overviewChecks(ctx) {
       page.eval(`[...document.querySelectorAll('[role="tablist"][aria-label="Analytics view"] [role="tab"]')].filter((e) => e.checkVisibility() && !e.closest('[aria-hidden="true"], [inert]')).map((e) => e.getAttribute('aria-label') + '=' + e.getAttribute('aria-selected')).join()`);
     await page.configure(url('demo'));
     await page.goto('/');
-    await page.untilText(/Live/, 20_000);
+    await page.untilText('Connected', 20_000);
     page.lastBody = null;
     await page.click('button', 'Analytics');
     await compareOverview(await waitForAnswer('24h'));
