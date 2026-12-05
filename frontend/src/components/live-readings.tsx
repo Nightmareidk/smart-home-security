@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Big, Button, Card, Label, Meter, Muted, Pill, SwitchRow } from '@/components/ui';
 import { useConnection } from '@/lib/connection';
-import { armedPill, deviceHint, doorPill, liveNote, readingNote, viewMold, viewReading, viewSafety, type Note, type PillView, type ReadingView } from '@/lib/freshness';
+import { armedPill, deviceHint, doorPill, houseProblem, liveNote, readingNote, viewMold, viewReading, viewSafety, type Note, type PillView, type ReadingView } from '@/lib/freshness';
 import { num } from '@/lib/format';
 import { useLive } from '@/lib/use-live';
 import { colors } from '@/theme';
@@ -47,7 +47,7 @@ export function ConnectionNotice() {
   const problem = status === 'unauthorised' ? 'The server did not accept the access token. Check it in Settings.' : 'The app cannot reach the server.';
   const [title, text] = {
     app_lost: ['Connection lost', problem + shown],
-    house_lost: ['Connection lost', `The server cannot reach the house.${shown}`],
+    house_lost: ['Connection lost', `${houseProblem(live)}${shown}`],
     unknown: ['Update the server', 'This server cannot say how old its information is. Update it, then restart it.'],
   }[link];
   return (

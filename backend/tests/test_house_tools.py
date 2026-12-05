@@ -16,6 +16,8 @@ from app.config import Settings
 from app.db import Database
 from app.house_tools import TOOLS
 from app.mqtt import MqttBridge
+import paho.mqtt.client as mqtt
+from paho.mqtt.packettypes import PacketTypes
 from house import House
 
 ENV, SOIL, FIRE = "home/env/bathroom", "home/plant/soil", "home/sensor/fire"
@@ -210,7 +212,7 @@ def test_device_states_and_their_boards(house):
     house.now += 5
     assert device(house) == {
         "device": "fan", "state": "on", "last_reported": START, "age_seconds": 5.0, "status": "reported",
-        "problem": None, "board": "plant", "pending_command": None,
+        "problem": None, "board": "plant", "pending_command": None, "refused_command": None,
     }
     assert (device(house, "light")["state"], device(house, "light")["status"]) == ("off", "reported")
     assert (device(house, "heater")["state"], device(house, "heater")["status"], device(house, "heater")["age_seconds"]) == (None, "unknown", None)
@@ -478,7 +480,7 @@ def test_connections_are_unknown_until_something_is_known(loop):
     house = House(loop, connected=False)
     status = house.hub.tools.get_connectivity_status()
     assert status["server"] == {"status": "reachable"}
-    assert status["mqtt"] == {"status": "disconnected", "since": None, "age_seconds": None}
+    assert status["mqtt"] == {"status": "disconnected", "since": None, "age_seconds": None, "refused": None}
     assert [(b["board"], b["status"]) for b in status["boards"]] == [("plant", "unknown"), ("door", "unknown"), ("cam", "unknown")]
     assert [(s["source"], s["status"]) for s in status["sensors"]] == [(n, "missing") for n in ("temperature", "humidity", "soil", "flame", "gas")]
 
@@ -543,10 +545,11 @@ def test_the_mqtt_bridge_passes_on_retained_and_disconnected():
 
     class Client:
         def subscribe(self, *args, **kwargs):
-            pass
+            return 0, 1  # what paho returns: a result and a message id
 
-    bridge._on_connect(Client(), None, None, 0)
-    bridge._on_disconnect(None, None, None, 0)
+    success = mqtt.ReasonCode(PacketTypes.CONNACK, "Success")  # paho always gives a ReasonCode, never a number
+    bridge._on_connect(Client(), None, None, success)
+    bridge._on_disconnect(None, None, None, success)
     assert events == ["up", "down"] and bridge.connected is False
 
 

@@ -54,7 +54,8 @@ set HOME_API_TOKEN=your-token                   # the same token as the server
 .venv\Scripts\python chat.py                                      # typed chat in the terminal
 ```
 
-Start the house server and message broker first (see `docs/RUNNING.md`).
+Start the house server and message broker first (see `docs/RUNNING.md`). For spoken alerts, `voice.py` logs in as
+`jarvis-voice`: run `Import-MqttLogin jarvis-voice` first and add `--port 8883` (see `docs/MQTT_SECURITY.md`).
 
 ## What you can say
 

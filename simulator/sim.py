@@ -3,14 +3,19 @@
 It follows docs/CONTRACT.md exactly, so the server and the app can be built and tested without
 any hardware. When the real boards are ready they replace this program.
 
-Run it (needs a broker running, see the repo README):
-    python sim.py                      start the pretend house
-    python sim.py scenario mold        in another terminal: make the bathroom damp and warm
-    python sim.py scenario list        show all scenarios
+Run it (needs a broker running, see docs/RUNNING.md):
+    python sim.py --login LOGINS                   start the pretend house
+    python sim.py scenario mold --login LOGINS     in another terminal: make the bathroom damp and warm
+    python sim.py scenario list                    show all scenarios
+
+LOGINS is simulator.json, which backend/tools/secure_broker.py makes outside the project. It has the broker's address,
+the TLS certificate authority, and a separate development login for each pretend board. Never use them for real boards.
 """
 import argparse
 import json
 import random
+import ssl
+import sys
 import threading
 import time
 
@@ -73,21 +78,35 @@ class World:
             return expired
 
 
-class Node:
-    """One pretend board with its own MQTT connection and 'last will'."""
+def secure(client: mqtt.Client, broker: dict, role: str) -> None:
+    """Logs in as this role's own identity, and uses TLS if the login file says so. The password is never printed."""
+    login = broker.get(role) or {}
+    if login.get("username"):
+        client.username_pw_set(login["username"], login.get("password", ""))
+    if broker.get("tls"):
+        # The broker's certificate and name are always checked. There is no way to turn that off.
+        client.tls_set(ca_certs=broker.get("ca_file") or None, cert_reqs=ssl.CERT_REQUIRED)
 
-    def __init__(self, name: str, host: str, port: int, subscriptions: list[str]):
+
+class Node:
+    """One pretend board with its own MQTT connection, login and 'last will'."""
+
+    def __init__(self, name: str, broker: dict, subscriptions: list[str]):
         self.name = name
         self.subscriptions = subscriptions
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"sim-{name}")
+        secure(self.client, broker, name)
         self.client.will_set(f"home/node/{name}/status", json.dumps({"online": False}), qos=1, retain=True)
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message
         self.handlers: list = []
-        self.client.connect(host, port, keepalive=30)
+        self.client.connect(broker["host"], broker["port"], keepalive=30)
         self.client.loop_start()
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
+        if reason_code.is_failure:
+            print(f"The broker refused the {self.name} board's login ({reason_code}). Check --login.")
+            return
         for topic in self.subscriptions:
             client.subscribe(topic, qos=1)
         self.send(f"home/node/{self.name}/status", {"online": True}, retain=True)
@@ -112,12 +131,12 @@ class Node:
 
 
 class House:
-    def __init__(self, host: str, port: int, speed: float):
+    def __init__(self, broker: dict, speed: float):
         self.world = World()
         self.speed = speed
-        self.door = Node("door", host, port, ["home/door/command"])
-        self.plant = Node("plant", host, port, ["home/actuator/+/command"])
-        self.cam = Node("cam", host, port, ["home/sim/scenario"])
+        self.door = Node("door", broker, ["home/door/command"])
+        self.plant = Node("plant", broker, ["home/actuator/+/command"])
+        self.cam = Node("cam", broker, ["home/sim/scenario"])
         self.door.handlers.append(self.on_door_command)
         self.plant.handlers.append(self.on_actuator_command)
         self.cam.handlers.append(self.on_scenario)
@@ -262,10 +281,20 @@ class House:
             node.stop()
 
 
-def send_scenario(host: str, port: int, name: str):
+def send_scenario(broker: dict, name: str):
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="sim-control")
-    client.connect(host, port)
+    secure(client, broker, "control")
+    answer = {}
+    client.on_connect = lambda c, u, f, rc, p=None: answer.update(rc=rc)
+    client.connect(broker["host"], broker["port"])
     client.loop_start()
+    for _ in range(100):
+        if answer:
+            break
+        time.sleep(0.05)
+    if not answer or answer["rc"].is_failure:
+        client.loop_stop()
+        sys.exit(f"The broker refused the scenario login ({answer.get('rc', 'no answer')}). Check --login.")
     info = client.publish("home/sim/scenario", json.dumps({"name": name}), qos=1)
     info.wait_for_publish(5)
     client.loop_stop()
@@ -273,12 +302,29 @@ def send_scenario(host: str, port: int, name: str):
     print(f"Sent scenario: {name}")
 
 
+def broker_settings(args) -> dict:
+    """The broker and the logins: from --login, and --host and --port if they are given."""
+    broker = {"host": "localhost", "port": 1883}
+    if args.login:
+        try:
+            with open(args.login, encoding="utf-8") as f:
+                broker.update(json.load(f))
+        except (OSError, ValueError) as e:
+            sys.exit(f"Could not read the login file {args.login}: {type(e).__name__}")
+    if args.host:
+        broker["host"] = args.host
+    if args.port:
+        broker["port"] = args.port
+    return broker
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", nargs="?", choices=["run", "scenario"], default="run")
     p.add_argument("name", nargs="?", help="scenario name, or 'list'")
-    p.add_argument("--host", default="localhost")
-    p.add_argument("--port", type=int, default=1883)
+    p.add_argument("--login", help="simulator.json from backend/tools/secure_broker.py: the broker, TLS and the logins")
+    p.add_argument("--host", help="the broker's address, if it is not the one in --login (default localhost)")
+    p.add_argument("--port", type=int, help="the broker's port, if it is not the one in --login (default 1883)")
     p.add_argument("--interval", type=float, default=2.0, help="seconds between sensor messages")
     p.add_argument("--speed", type=float, default=1.0, help="make the house change faster, for demos")
     args = p.parse_args()
@@ -290,10 +336,10 @@ def main():
             return
         if args.name not in SCENARIOS:
             p.error(f"unknown scenario '{args.name}'. Try: python sim.py scenario list")
-        send_scenario(args.host, args.port, args.name)
+        send_scenario(broker_settings(args), args.name)
         return
 
-    house = House(args.host, args.port, args.speed)
+    house = House(broker_settings(args), args.speed)
     try:
         house.run(args.interval)
     except KeyboardInterrupt:

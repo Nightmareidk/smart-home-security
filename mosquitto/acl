@@ -1,0 +1,69 @@
+# Who may use which MQTT topic. Mosquitto reads this file (acl_file), and denies everything that is not listed here.
+#
+#   topic write X   the user may publish to X
+#   topic read X    the user may subscribe to X and receive messages from it
+#
+# There are no passwords in this file. They are in the password file, which is never in Git. See docs/MQTT_SECURITY.md.
+# Change this file together with docs/CONTRACT.md and docs/MQTT_SECURITY.md.
+#
+# Nobody may use $SYS or a topic that is not listed, and there is no rule for clients without a username.
+
+# ---- the house server (backend/app/mqtt.py) ----------------------------------------------------------------------
+# The only identity that may send commands to the boards. It checks every command first (backend/app/alarm.py and hub.py).
+user home-server
+topic read home/env/bathroom
+topic read home/plant/soil
+topic read home/sensor/fire
+topic read home/door/state
+topic read home/door/access
+topic read home/actuator/+/state
+topic read home/camera/event
+topic read home/node/+/status
+topic write home/actuator/+/command
+topic write home/door/command
+topic write home/security/armed
+topic write home/alert
+topic write home/jarvis/say
+
+# ---- plant board (ESP32-C3): BME680, soil, flame and gas sensors, pump, lights, fan and humidifier -----------------
+# The buzzer and the heater are not here: docs/ARCHITECTURE.md puts the buzzer on the door board, and no document says
+# which board has the heater. Add them here only when the hardware team confirms it.
+user plant-board
+topic write home/env/bathroom
+topic write home/plant/soil
+topic write home/sensor/fire
+topic write home/node/plant/status
+topic write home/actuator/light/state
+topic write home/actuator/growlight/state
+topic write home/actuator/pump/state
+topic write home/actuator/fan/state
+topic write home/actuator/humidifier/state
+topic read home/actuator/light/command
+topic read home/actuator/growlight/command
+topic read home/actuator/pump/command
+topic read home/actuator/fan/command
+topic read home/actuator/humidifier/command
+
+# ---- door board (ESP32-S3 T-Display): lock, fingerprint, keypad, buzzer and screen -----------------------------------
+user door-board
+topic write home/door/state
+topic write home/door/access
+topic write home/node/door/status
+topic write home/actuator/buzzer/state
+topic read home/door/command
+topic read home/actuator/buzzer/command
+topic read home/security/armed
+
+# ---- camera board (ESP32-CAM): only says if it is online. The laptop AI reads its picture over HTTP ------------------
+user cam-board
+topic write home/node/cam/status
+
+# ---- programs on the laptop (ai/) ------------------------------------------------------------------------------------
+user camera-ai
+topic write home/camera/event
+
+user face-ai
+topic write home/camera/event
+
+user jarvis-voice
+topic read home/jarvis/say

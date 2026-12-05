@@ -42,6 +42,11 @@ errors, navigation, the other screens and whether the Android code builds. **The
 the alarm. They stop the simulator, and use pretend boards (`browser/boards.py`) that send exactly what each check
 needs and record every command. **They do not test a real alarm.**
 
+`browser/mqtt.mjs` has the checks whose names start with `M`: MQTT logins, topic rules, a server with the wrong
+password, and that no password reaches the app, the API or the logs. The whole browser test uses Mosquitto with
+passwords, topic rules and TLS, made for that run by `backend/tools/secure_broker.py`, so **Mosquitto must be
+installed**. `browser/probe.py` is one MQTT client that the checks use.
+
 `browser/reliability.mjs` has the checks whose names start with `R`: invalid flame, gas and soil readings, dangers
 that survive a restart of the server, and toggle. `R60` uses the real simulator. **They do not test a real alarm.**
 
@@ -67,6 +72,6 @@ Options are environment variables. In PowerShell, remove them afterwards with `R
 
 | Variable | Example | What it does |
 |---|---|---|
-| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, `^C` is climate and mold, and `^R` is Stage 2.2.3 |
+| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, `^C` is climate and mold, `^R` is Stage 2.2.3, and `^M` is MQTT security |
 | `REPEAT` | `$env:REPEAT = '10'` | Repeats each check, to find ones that only fail sometimes |
 | `SHOTS` | `$env:SHOTS = "$env:TEMP\jarvis-shots"` | Saves screenshots in this folder |

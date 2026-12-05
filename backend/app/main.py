@@ -35,7 +35,8 @@ async def lifespan(app: FastAPI):
     loop = asyncio.get_running_loop()
     if bridge:
         bridge.on_message = lambda *message: asyncio.run_coroutine_threadsafe(hub.handle_message(*message), loop)
-        bridge.on_connected, bridge.on_disconnected = hub.mqtt_up, hub.mqtt_down
+        bridge.on_connected, bridge.on_disconnected, bridge.on_refused_login = hub.mqtt_up, hub.mqtt_down, hub.mqtt_refused
+        bridge.on_refused_command = lambda topic: asyncio.run_coroutine_threadsafe(hub.command_refused(topic), loop)
         bridge.start()
     ticker = asyncio.create_task(hub.run_ticker())
     app.state.hub, app.state.bridge = hub, bridge

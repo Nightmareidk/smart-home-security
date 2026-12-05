@@ -173,6 +173,7 @@ export function doorPill(door: DeviceReport, connected: boolean): PillView {
 export function deviceHint(device: DeviceReport | undefined, connected: boolean): string | null {
   const command = device?.pending_command;
   if (command) return `Command to turn it ${command.action} sent · Not confirmed yet`;
+  if (device?.refused_command) return 'The broker refused the last command · Not confirmed';
   if (!device || device.state === null) return 'State unknown';
   if (connected && device.status === 'reported') return null;
   return `Last known: ${device.state} · Not confirmed`;
@@ -185,6 +186,13 @@ export function houseLink(live: { connectivity: { mqtt: { status: string } } } |
   if (!connected) return 'app_lost';
   const status = live?.connectivity.mqtt.status;
   return status === 'connected' ? 'connected' : status === 'disconnected' ? 'house_lost' : 'unknown';
+}
+
+/** Why the server cannot reach the house. Only says what the server knows: a refused login, or not connected. */
+export function houseProblem(live: { connectivity: { mqtt: { status: string; refused?: string | null } } } | null): string {
+  return live?.connectivity.mqtt.refused
+    ? "The message broker refused the server's login, so the server cannot reach the house."
+    : 'The server cannot reach the house.';
 }
 
 export function armedPill(armed: boolean | undefined, link: HouseLink): PillView {
@@ -205,7 +213,9 @@ export function alarmText(alarm: DeviceReport, elapsed: number, connected: boole
       ? 'The alarm has not reported its state.'
       : `Last reported as ${alarm.state}${when(alarm.age_seconds)}${sure ? '' : ', but this cannot be confirmed now'}.`;
   const command = alarm.pending_command;
-  return command ? `${report} A command to turn it ${command.action} was sent${when(command.age_seconds)}, but it is not confirmed yet.` : report;
+  if (command) return `${report} A command to turn it ${command.action} was sent${when(command.age_seconds)}, but it is not confirmed yet.`;
+  const refused = alarm.refused_command;
+  return refused ? `${report} The message broker refused the last command to turn it ${refused.action}, so it never reached the alarm.` : report;
 }
 
 // ---- an older server ----------------------------------------------------------------------------------------------------

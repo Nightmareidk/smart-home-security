@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -21,8 +22,13 @@ class Settings(BaseSettings):
     mqtt_enabled: bool = True
     mqtt_host: str = "localhost"
     mqtt_port: int = 1883
+    # The server's own MQTT identity (docs/MQTT_SECURITY.md). Never put them on the command line.
     mqtt_username: str | None = None
     mqtt_password: str | None = None
+    # TLS: the broker's certificate is always checked. mqtt_ca_file is the authority that signed it; leave it empty to use
+    # the computer's own trusted authorities. There is no setting to skip the check.
+    mqtt_tls: bool = False
+    mqtt_ca_file: str | None = None
 
     db_path: str = "data/home.db"
     reading_store_interval: float = 10.0
@@ -57,4 +63,12 @@ class Settings(BaseSettings):
     def _token_must_be_set_outside_dev(self):
         if self.env != "dev" and self.api_token in ("", "change-me"):
             raise ValueError("Set HOME_API_TOKEN to a long random value when HOME_ENV is not 'dev'.")
+        return self
+
+    @model_validator(mode="after")
+    def _mqtt_must_be_secured(self):
+        if self.mqtt_tls and self.mqtt_ca_file and not Path(self.mqtt_ca_file).is_file():
+            raise ValueError(f"HOME_MQTT_CA_FILE is not a file: {self.mqtt_ca_file}")
+        if self.env != "dev" and self.mqtt_enabled and not (self.mqtt_username and self.mqtt_password):
+            raise ValueError("Set HOME_MQTT_USERNAME and HOME_MQTT_PASSWORD when HOME_ENV is not 'dev': the broker must not allow anonymous clients.")
         return self

@@ -2,6 +2,12 @@
 .env
 *.key
 secrets.h
+*.env
+*.pem
+mosquitto/passwd
+mosquitto/certs/
+logins.json
+simulator.json
 
 # python
 __pycache__/

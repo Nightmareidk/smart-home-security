@@ -1,0 +1,28 @@
+# Development only: the simulator (simulator/sim.py). backend/tools/secure_broker.py adds this to the rules in "acl"
+# on this laptop. It is never used with the real boards, so these users do not exist there.
+#
+# The simulator pretends to be the three boards, so it has one user for each. Its plant board also has the buzzer and
+# the heater, as the simulator does today. Only its control user can start a scenario.
+
+user sim-plant
+topic write home/env/bathroom
+topic write home/plant/soil
+topic write home/sensor/fire
+topic write home/node/plant/status
+topic write home/actuator/+/state
+topic read home/actuator/+/command
+
+user sim-door
+topic write home/door/state
+topic write home/door/access
+topic write home/node/door/status
+topic read home/door/command
+
+# The simulator's camera board also plays the laptop camera AI, and listens for scenarios.
+user sim-cam
+topic write home/node/cam/status
+topic write home/camera/event
+topic read home/sim/scenario
+
+user sim-control
+topic write home/sim/scenario

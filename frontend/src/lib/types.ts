@@ -84,6 +84,8 @@ export interface DeviceReport {
   board: string | null;
   /** A command that was sent, with no new report since then. */
   pending_command: { action: string; sent_at: string | null; age_seconds: number | null } | null;
+  /** The broker refused the last command, so it never reached the board. An older server does not send it. */
+  refused_command?: { action: string; sent_at: string | null; age_seconds: number | null } | null;
 }
 
 export interface LiveStatus {
@@ -103,7 +105,8 @@ export interface LiveStatus {
   fire_and_gas: FireAndGas;
   devices: Record<string, DeviceReport>;
   door: DeviceReport;
-  connectivity: { mqtt: { status: string } };
+  /** refused: why the broker refused the server's login, if it did. An older server does not send it. */
+  connectivity: { mqtt: { status: string; refused?: string | null } };
   /** There is a message at least this often. null if the server is too old to say. */
   heartbeat_seconds: number | null;
 }

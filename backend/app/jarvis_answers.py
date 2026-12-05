@@ -213,6 +213,10 @@ def _report(item: dict, name: str, unknown: str) -> str:
     if command:
         action = f"turn it {command['action']}" if command["action"] in ("on", "off") else f"{command['action']} it"
         text += f" {_with(f'A command to {action} was sent', ago(command['age_seconds']))}, but it is not confirmed yet."
+    refused = item.get("refused_command")
+    if refused:
+        action = f"turn it {refused['action']}" if refused["action"] in ("on", "off") else f"{refused['action']} it"
+        text += f" The message broker refused the last command to {action}, so it never reached the board."
     return text
 
 
@@ -364,6 +368,11 @@ def _broker(mqtt: dict) -> str:
     when = ago(mqtt["age_seconds"])
     if mqtt["status"] == "connected":
         return f"The server received your message. It connected to the MQTT broker {when}, and it is still connected."
+    if mqtt.get("refused"):
+        return (
+            "The server received your message, but the MQTT broker refused its login, so it is not connected. "
+            "Check the server's MQTT username and password."
+        )
     lost = f"It lost the connection {when}." if when else "It has not connected since the server started."
     return f"The server received your message, but it is not connected to the MQTT broker. {lost}"
 

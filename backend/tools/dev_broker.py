@@ -1,31 +1,15 @@
-"""A tiny MQTT broker for development, so nothing needs installing.
+"""Starts the development broker: Mosquitto with passwords, topic rules and TLS, on 127.0.0.1 only.
 
-Run:  python tools/dev_broker.py
-For the real boards on your Wi-Fi use Mosquitto instead (see docker-compose.yml in the repo root).
+This is the same as  python tools/secure_broker.py run . Make the passwords and certificates once first:
+    python tools/secure_broker.py setup
+
+The old development broker (amqtt) accepted anyone without a password, so anything on the laptop could send any command
+to the boards. It is not used any more. See docs/MQTT_SECURITY.md.
 """
-import asyncio
-import logging
+import sys
 
-from amqtt.broker import Broker
-
-CONFIG = {
-    "listeners": {"default": {"type": "tcp", "bind": "127.0.0.1:1883"}},
-    "sys_interval": 0,
-    "auth": {"allow-anonymous": True, "plugins": ["auth_anonymous"]},
-    "topic-check": {"enabled": False},
-}
-
-
-async def main():
-    broker = Broker(CONFIG)
-    await broker.start()
-    print("Dev broker running on 127.0.0.1:1883 (Ctrl+C to stop)")
-    await asyncio.Event().wait()
-
+from secure_broker import main
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.WARNING)
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
+    sys.argv = [sys.argv[0], "run", *sys.argv[1:]]
+    main()

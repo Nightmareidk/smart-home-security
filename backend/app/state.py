@@ -44,6 +44,7 @@ class MqttLink:
     connected: bool = False
     since: float | None = None  # when it last connected or disconnected
     connection: int = 0  # goes up by one each time it connects
+    refused: str | None = None  # why the broker refused the server's login, if it did
 
 
 @dataclass
@@ -72,6 +73,7 @@ class HomeState:
     reports: dict[str, Report] = field(default_factory=dict)
     invalid: set[str] = field(default_factory=set)  # the newest report had a value that cannot be right
     pending: dict[str, Pending] = field(default_factory=dict)
+    refused: dict[str, Pending] = field(default_factory=dict)  # commands the broker refused, so they never reached a board
     mqtt: MqttLink = field(default_factory=MqttLink)
     report_count: int = 0
     # A clock that only moves forward, for how old something is. The Hub sets it. It means nothing after a restart.
@@ -87,6 +89,7 @@ class HomeState:
         self.invalid.discard(key)
         if not retained:  # a stored message was sent earlier, so it cannot be the answer to a command
             self.pending.pop(key, None)
+            self.refused.pop(key, None)
             self.restored.pop(key, None)
 
     def _check(self, key: str, given: Any, value: Any) -> None:

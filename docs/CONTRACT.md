@@ -9,6 +9,9 @@ adds its own time when a message arrives.
 
 Rules for everyone:
 
+- **Every board and program logs in with its own username and password, and may only use the topics in
+  `mosquitto/acl`.** Boards on Wi-Fi use port 8883 with TLS. See `docs/MQTT_SECURITY.md`.
+- Only the server sends commands. A board reports its own state on `.../state`, never on `.../command`.
 - Topic names are lowercase and start with `home/`.
 - Numbers are plain numbers, not text. Switches are `true` or `false`.
 - A board that cannot read a sensor leaves that field out. It never sends made-up values.

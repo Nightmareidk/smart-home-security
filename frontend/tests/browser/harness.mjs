@@ -5,7 +5,7 @@
 // OneDrive, a random token and a temporary browser profile. It only stops what it started.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,8 @@ const BROWSERS = [
 ];
 
 // Never 8081: that is Expo's default, so another project may be using it.
-const PORT = { app: 18090, broker: 18883, browser: 19222, demo: 18000, empty: 18001, partial: 18002 };
+// broker: without TLS (127.0.0.1 only). brokerTls: with TLS, which the server, boards and simulator use.
+const PORT = { app: 18090, broker: 18883, brokerTls: 18884, browser: 19222, demo: 18000, empty: 18001, partial: 18002 };
 const APP_TITLE = 'Smart Home'; // the "name" in app.json
 const SERVERS = ['demo', 'empty', 'partial'];
 
@@ -38,6 +39,14 @@ export const url = (server) => `http://localhost:${PORT[server]}`;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const WORK = mkdtempSync(path.join(os.tmpdir(), 'jarvis-browser-test-'));
+export const workFolder = WORK;
+// The test broker: Mosquitto with passwords, topic rules and TLS, made by backend/tools/secure_broker.py. Its passwords
+// are made for this run only, and are never printed or put on a command line.
+const MQTT = path.join(WORK, 'mqtt');
+const SECURE = path.join(BACKEND, 'tools', 'secure_broker.py');
+export const MQTT_CA = path.join(MQTT, 'ca.crt');
+export let LOGINS = {};
+let MOSQUITTO = null;
 const started = new Map();
 
 function inUse(port) {
@@ -84,16 +93,20 @@ export async function stop(name) {
 /** The temporary database of one of the servers. */
 export const database = (server) => path.join(WORK, `demo-${server}.db`);
 
-/** `extra` changes settings, for example { HOME_READING_FRESH_SECONDS: '5' }. */
-export async function startServer(name, extra = {}) {
+/** `extra` changes settings, for example { HOME_READING_FRESH_SECONDS: '5' }. With mqtt: false, it does not wait for the broker. */
+export async function startServer(name, extra = {}, { mqtt = true } = {}) {
   start(`server-${name}`, PYTHON, ['-B', '-m', 'uvicorn', 'app.main:app', '--app-dir', BACKEND, '--no-access-log', '--host', '127.0.0.1', '--port', String(PORT[name])], {
     env: {
       HOME_API_TOKEN: TOKEN,
       HOME_DB_PATH: database(name),
       HOME_CORS_ORIGINS: JSON.stringify([APP]),
       HOME_MQTT_ENABLED: String(name === 'demo'),
-      HOME_MQTT_HOST: '127.0.0.1',
-      HOME_MQTT_PORT: String(PORT.broker),
+      HOME_MQTT_HOST: '127.0.0.1', // in the broker's certificate ("localhost" first tries ::1 for 2 seconds on Windows)
+      HOME_MQTT_PORT: String(PORT.brokerTls),
+      HOME_MQTT_TLS: 'true',
+      HOME_MQTT_CA_FILE: MQTT_CA,
+      HOME_MQTT_USERNAME: 'home-server',
+      HOME_MQTT_PASSWORD: LOGINS['home-server'] ?? '',
       HOME_RATE_LIMIT_PER_MINUTE: '5000',
       ...extra,
     },
@@ -101,7 +114,7 @@ export async function startServer(name, extra = {}) {
   for (let i = 0; i < 60; i++) {
     try {
       const health = await (await fetch(`http://127.0.0.1:${PORT[name]}/api/health`)).json();
-      if (health.ok && (name !== 'demo' || health.mqtt)) return;
+      if (health.ok && (name !== 'demo' || health.mqtt || !mqtt)) return;
     } catch {
       // not ready yet
     }
@@ -110,26 +123,45 @@ export async function startServer(name, extra = {}) {
   throw new Error(`the ${name} server did not start`);
 }
 
+/** Makes the test broker's passwords, topic rules and certificates, once. */
+function prepareBroker() {
+  runPython([SECURE, 'setup', '--folder', MQTT, '--port', String(PORT.broker), '--tls-port', String(PORT.brokerTls), '--test']);
+  MOSQUITTO = runPython([SECURE, 'where']).trim();
+  LOGINS = JSON.parse(readFileSync(path.join(MQTT, 'logins.json'), 'utf8'));
+}
+
 export async function startBroker() {
-  const broker =
-    `import sys, asyncio; sys.path.insert(0, ${JSON.stringify(path.join(BACKEND, 'tools'))}); import dev_broker as b; ` +
-    `b.CONFIG['listeners']['default']['bind'] = '127.0.0.1:${PORT.broker}'; asyncio.run(b.main())`;
-  start('broker', PYTHON, ['-B', '-c', broker]);
-  for (let i = 0; i < 40 && !(await inUse(PORT.broker)); i++) await sleep(300);
+  start('broker', MOSQUITTO, ['-c', path.join(MQTT, 'mosquitto.conf')]);
+  for (let i = 0; i < 40 && !((await inUse(PORT.broker)) && (await inUse(PORT.brokerTls))); i++) await sleep(300);
 }
 
 export function startSimulator() {
-  start('simulator', PYTHON, ['-B', SIMULATOR, '--host', '127.0.0.1', '--port', String(PORT.broker)]);
+  start('simulator', PYTHON, ['-B', SIMULATOR, '--login', path.join(MQTT, 'simulator.json')]);
 }
 
 /** Makes something happen in the simulator, for example "fire". See simulator/sim.py. */
 export function scenario(name) {
-  runPython([SIMULATOR, 'scenario', name, '--host', '127.0.0.1', '--port', String(PORT.broker)]);
+  runPython([SIMULATOR, 'scenario', name, '--login', path.join(MQTT, 'simulator.json')]);
+}
+
+/**
+ * One MQTT client that logs in as `username` (or as nobody), with TLS, and tries what the plan says (see probe.py).
+ * The password goes in on stdin. Returns what the broker answered and what arrived.
+ */
+export function probe({ username, password, ...plan }) {
+  const r = spawnSync(PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'probe.py')], {
+    input: JSON.stringify({ port: PORT.brokerTls, ca_file: MQTT_CA, username, password: password ?? LOGINS[username] ?? '', ...plan }),
+    encoding: 'utf8',
+    env: environment({}),
+  });
+  if (r.status !== 0) throw new Error(r.stderr || String(r.error));
+  return JSON.parse(r.stdout);
 }
 
 /** Pretend boards (see boards.py). `commands` has every command the server has sent. Stop the simulator first. */
 export async function startBoards() {
-  const p = spawn(PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'boards.py'), String(PORT.broker)], { cwd: WORK, env: environment({}), windowsHide: true });
+  const login = { TEST_MQTT_USERNAME: 'test-boards', TEST_MQTT_PASSWORD: LOGINS['test-boards'], TEST_MQTT_CA_FILE: MQTT_CA };
+  const p = spawn(PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'boards.py'), String(PORT.brokerTls)], { cwd: WORK, env: environment(login), windowsHide: true });
   started.set('boards', p);
   p.stderr.pipe(createWriteStream(path.join(WORK, 'boards.log'), { flags: 'a' }));
   const waiting = new Map();
@@ -202,6 +234,7 @@ con.close()
   );
   runPython([partial, BACKEND, path.join(WORK, 'demo-partial.db')]);
 
+  prepareBroker();
   await startBroker();
   for (const name of SERVERS) await startServer(name);
   startSimulator();

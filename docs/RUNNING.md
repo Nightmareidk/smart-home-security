@@ -4,26 +4,34 @@ You need Python 3.11+ and Node 20+. Open four terminals in the repo folder.
 
 ## 1. Message broker (the post office between boards, server and app)
 
-For development, a small broker written in Python is enough:
+The broker is Mosquitto, with a password for every program and rules for which topics each one may use (see
+`docs/MQTT_SECURITY.md`). Install it once: `winget install EclipseFoundation.Mosquitto`. Its Windows service is not used.
 
-```bash
+```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\pip install -r requirements-dev.txt     # Windows
-.venv\Scripts\python tools/dev_broker.py
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\python tools\secure_broker.py setup     # once: passwords and certificates, outside the project
+.venv\Scripts\python tools\secure_broker.py run       # every time (the same as tools\dev_broker.py)
 ```
 
-For the real boards on your Wi-Fi, use Mosquitto instead (needs Docker):
+For the real boards on your Wi-Fi, use Mosquitto in Docker (`docker compose up -d`) after the steps in
+`docs/MQTT_SECURITY.md`.
 
-```bash
-docker compose up -d
+Each program loads its own login into its window first, without showing it:
+
+```powershell
+function Import-MqttLogin($name) {
+  Get-Content "$env:LOCALAPPDATA\jarvis-data\mqtt\$name.env" | ForEach-Object { $key, $value = $_ -split '=', 2; Set-Item "Env:$key" $value }
+}
 ```
 
 ## 2. Server
 
-```bash
+```powershell
 cd backend
 copy .env.example .env          # then set HOME_API_TOKEN to something of your own
+Import-MqttLogin server
 .venv\Scripts\python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -34,10 +42,12 @@ Tests: `.venv\Scripts\python -m pytest` (inside `backend`).
 
 ## 3. Pretend house
 
-```bash
+```powershell
 cd simulator
-..\backend\.venv\Scripts\python sim.py
+..\backend\.venv\Scripts\python sim.py --login "$env:LOCALAPPDATA\jarvis-data\mqtt\simulator.json"
 ```
+
+Scenarios need the login too, for example `sim.py scenario fire --login "$env:LOCALAPPDATA\jarvis-data\mqtt\simulator.json"`.
 
 In another terminal, make things happen:
 

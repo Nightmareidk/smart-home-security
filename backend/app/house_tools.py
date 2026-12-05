@@ -148,7 +148,8 @@ class HouseTools:
         since, age = self._time(mqtt.since)
         return {
             "server": {"status": "reachable"},  # it is answering this
-            "mqtt": {"status": "connected" if mqtt.connected else "disconnected", "since": since, "age_seconds": age},
+            # refused: the broker refused the server's login, for example a wrong password
+            "mqtt": {"status": "connected" if mqtt.connected else "disconnected", "since": since, "age_seconds": age, "refused": mqtt.refused},
             "boards": [self._board(name) for name in BOARDS],
             "sensors": self._sensors(),
         }
@@ -245,6 +246,11 @@ class HouseTools:
         if pending:
             sent, sent_age = self._age(None, pending.at, pending.steady)
             waiting = {"action": pending.action, "sent_at": sent, "age_seconds": None if sent_age is None else round(sent_age, 1)}
+        refused = self._state.refused.get(key)
+        rejected = None
+        if refused:
+            at, refused_age = self._age(None, refused.at, refused.steady)
+            rejected = {"action": refused.action, "sent_at": at, "age_seconds": None if refused_age is None else round(refused_age, 1)}
         return {
             "state": state,
             "last_reported": reported,
@@ -253,6 +259,7 @@ class HouseTools:
             "problem": problem,
             "board": board,
             "pending_command": waiting,
+            "refused_command": rejected,  # the broker refused the last command, so it never reached the board
         }
 
     def _on_this_connection(self, report: Report) -> bool:

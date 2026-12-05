@@ -2,6 +2,8 @@
 
 Tells the house **who is at the camera**. Known people are reported by name and show as **Home** in the app.
 Unknown faces are reported with no name (an intruder alert when the system is armed).
+It logs in to the broker as `face-ai`: run `Import-MqttLogin face-ai` first and add `--port 8883` (see
+`docs/MQTT_SECURITY.md`).
 
 Everything stays on the laptop. Only 128 numbers per photo are saved (not the photo), in `ai/face/data/`, which git ignores.
 

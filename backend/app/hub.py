@@ -133,6 +133,21 @@ class Hub:
         if self.state.mqtt.connected:
             self.state.mqtt = MqttLink(False, self.now(), self.state.mqtt.connection)
 
+    def mqtt_refused(self, reason: str) -> None:
+        """The broker refused the server's login. Nothing can arrive, so nothing new is confirmed."""
+        link = self.state.mqtt
+        if link.refused != reason:
+            self.state.mqtt = MqttLink(False, self.now() if link.connected or link.since is None else link.since, link.connection, reason)
+
+    async def command_refused(self, topic: str) -> None:
+        """The broker refused a command that the server handed to it, so it never reached a board."""
+        parts = topic.split("/")
+        key = "door" if topic == "home/door/command" else f"actuator/{parts[2]}" if len(parts) == 4 and parts[3] == "command" else None
+        if key is None:
+            return
+        self.state.refused[key] = self.state.pending.pop(key, None) or Pending("unknown", self.now(), self.steady())
+        await self.broadcast_state()
+
     # ---- incoming messages -------------------------------------------------
 
     async def handle_message(self, topic: str, raw: bytes, retained: bool = False) -> None:
@@ -342,6 +357,7 @@ class Hub:
         if not self.publish(f"home/actuator/{name}/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
         self.state.pending[f"actuator/{name}"] = Pending(action, self.now(), self.steady())
+        self.state.refused.pop(f"actuator/{name}", None)
         return payload
 
     def _opposite(self, name: str) -> str:
@@ -370,6 +386,7 @@ class Hub:
         if not self.publish("home/door/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
         self.state.pending["door"] = Pending(cmd.action, self.now(), self.steady())
+        self.state.refused.pop("door", None)
         if cmd.action == "unlock":
             now = self.now()
             method = "face" if cmd.source == "face" else "app"

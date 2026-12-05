@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { deviceHint, readingNote, viewReading, viewSafety } from '../src/lib/freshness.ts';
+import { alarmText, deviceHint, houseLink, houseProblem, readingNote, viewReading, viewSafety } from '../src/lib/freshness.ts';
 
 const reading = (extra = {}) => ({
   sensor: 'flame', value: true, unit: null, last_updated: 'x', age_seconds: 7200, status: 'restored', fresh_seconds: 60, problem: null, ...extra,
@@ -40,4 +40,22 @@ test('every other switch says that it is not confirmed', () => {
   const waiting = device({ pending_command: { action: 'on', sent_at: 'x', age_seconds: 2 } });
   assert.equal(deviceHint(waiting, true), 'Command to turn it on sent · Not confirmed yet');
   assert.equal(deviceHint(waiting, false), 'Command to turn it on sent · Not confirmed yet');
+});
+
+// ---- Stage 2.2.4: what the broker refused ----------------------------------------------------------------------
+
+test('a command that the broker refused is never shown as waiting or as done', () => {
+  const refused = device({ refused_command: { action: 'on', sent_at: 'x', age_seconds: 3 } });
+  assert.equal(deviceHint(refused, true), 'The broker refused the last command · Not confirmed');
+  assert.equal(deviceHint({ ...refused, status: 'stale' }, true), 'The broker refused the last command · Not confirmed');
+  assert.equal(deviceHint(device({ refused_command: null }), true), null, 'an older server sends null or nothing');
+  const alarm = { ...device({ state: 'on' }), refused_command: { action: 'off', sent_at: 'x', age_seconds: 2 } };
+  assert.equal(alarmText(alarm, 1, true), 'Last reported as on 6 seconds ago. The message broker refused the last command to turn it off, so it never reached the alarm.');
+});
+
+test('a refused login is explained, and still never looks connected', () => {
+  assert.equal(houseLink({ connectivity: { mqtt: { status: 'disconnected', refused: 'Not authorized' } } }, true), 'house_lost');
+  assert.equal(houseProblem({ connectivity: { mqtt: { status: 'disconnected', refused: 'Not authorized' } } }), 'The message broker refused the server\'s login, so the server cannot reach the house.');
+  assert.equal(houseProblem({ connectivity: { mqtt: { status: 'disconnected', refused: null } } }), 'The server cannot reach the house.');
+  assert.equal(houseProblem({ connectivity: { mqtt: { status: 'disconnected' } } }), 'The server cannot reach the house.');
 });

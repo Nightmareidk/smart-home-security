@@ -21,14 +21,16 @@ The server on the laptop (Python, FastAPI). It:
 | `app/jarvis_answers.py` | Turns those facts into Jarvis's sentences |
 | `app/state.py` | The current picture of the house, with checks on every incoming value |
 | `app/db.py` | SQLite storage |
-| `app/mqtt.py` | The broker connection (reconnects by itself) |
+| `app/mqtt.py` | The broker connection: its own login, TLS, MQTT 5, and reconnecting by itself |
 | `app/config.py` | Settings, read from environment variables starting with `HOME_` |
-| `tools/dev_broker.py` | A tiny broker for development |
+| `tools/secure_broker.py` | Mosquitto with passwords, topic rules and TLS, for development (`dev_broker.py` starts it too) |
 | `tests/` | 70 tests: `python -m pytest` |
 
 ## Safety rules built in
 
 - Every route except `/api/health` needs the access token.
+- The broker needs a login for every program, and each one may only use its own topics. Only the server may send
+  commands, so no board or program can skip its checks (see `docs/MQTT_SECURITY.md`).
 - The door can never be unlocked with `source: "voice"`.
 - Jarvis only acts when the whole sentence is in its list of commands. It cannot unlock the door or turn security off.
 - Nothing can silence the alarm unless the flame and gas readings are fresh and normal, no critical alert is open, and

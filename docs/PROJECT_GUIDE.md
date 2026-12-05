@@ -105,7 +105,7 @@ write the consent forms for face and fingerprint enrolment.
 Windows commands, from the repository folder. Python 3.11 or newer and Node 20 or newer.
 
 ```bash
-# message broker (small development broker)
+# message broker (Mosquitto with passwords: run tools\secure_broker.py setup once, see docs/MQTT_SECURITY.md)
 cd backend
 python -m venv .venv
 .venv\Scripts\pip install -r requirements-dev.txt

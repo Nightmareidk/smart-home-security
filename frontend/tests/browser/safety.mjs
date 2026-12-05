@@ -4,6 +4,7 @@
 // The server, broker and database are real. The boards are pretend ones, so that they send exactly what each check
 // needs. Nothing here tests a real alarm. climate.mjs uses the same pretend house.
 import { climateChecks } from './climate.mjs';
+import { mqttChecks } from './mqtt.mjs';
 import { reliabilityChecks } from './reliability.mjs';
 import { database, runPython, scenario, sleep, startBoards, startBroker, startServer, startSimulator, stop, TOKEN, url } from './harness.mjs';
 
@@ -56,7 +57,7 @@ export async function safetyChecks(ctx) {
 
   /** A new broker (so nothing is stored), a new server, and no alerts. */
   /** clean: false keeps the alerts and the saved settings, like a real restart. whileStopped runs while no server is running. */
-  const restart = async ({ broker = true, settings = {}, clean = true, whileStopped } = {}) => {
+  const restart = async ({ broker = true, settings = {}, clean = true, whileStopped, waitForMqtt = true } = {}) => {
     beat(null);
     await stop('server-demo');
     await whileStopped?.();
@@ -69,7 +70,7 @@ export async function safetyChecks(ctx) {
     if (clean) {
       runPython(['-c', 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM alerts"); c.execute("DELETE FROM settings"); c.commit()', database('demo')]);
     }
-    await startServer('demo', { ...SETTINGS, ...settings });
+    await startServer('demo', { ...SETTINGS, ...settings }, { mqtt: waitForMqtt });
   };
   const addAlerts = (rows) =>
     runPython([
@@ -764,6 +765,11 @@ c.commit()`,
   });
   await reliabilityChecks({
     ...ctx, words, server, until, see, promises, restart, normal, beat, open, tab, problemsOnPage,
+    send: (...message) => boards.send(...message),
+    commands: () => boards.commands,
+  });
+  await mqttChecks({
+    ...ctx, words, server, until, see, restart, normal, beat, open, tab,
     send: (...message) => boards.send(...message),
     commands: () => boards.commands,
   });

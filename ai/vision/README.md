@@ -2,6 +2,7 @@
 
 Watches a camera picture and tells the house when it sees a **person** (and, with a fire model, **fire or smoke**).
 It sends `home/camera/event` messages to the broker (see `docs/CONTRACT.md`). The server decides if it is an alert.
+It logs in as `camera-ai`: run `Import-MqttLogin camera-ai` first and add `--port 8883` (see `docs/MQTT_SECURITY.md`).
 
 ## Set up (once)
 

@@ -1,13 +1,18 @@
-# The real message broker, for when the boards are on the network.
+# The real message broker, for when the boards are on the network. See docs/MQTT_SECURITY.md first: it needs a
+# password file and a certificate, which are never in Git.
 # Start it with:  docker compose up -d
 services:
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     ports:
-      - "1883:1883"
+      - "127.0.0.1:1883:1883"  # no encryption, so only for programs on this laptop
+      - "8883:8883"            # TLS, for the boards on Wi-Fi
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto-data:/mosquitto/data
 volumes:
   mosquitto-data:
