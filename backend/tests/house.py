@@ -11,11 +11,11 @@ from app.hub import Hub
 class House:
     """Messages to the boards go into a list instead of to a broker. Time only moves when a test moves it."""
 
-    def __init__(self, loop, armed=False, reachable=True, connected=True, **settings):
+    def __init__(self, loop, armed=False, reachable=True, connected=True, db=None, **settings):
         self.loop, self.reachable = loop, reachable
         self.published, self.calls, self.broadcasts = [], [], []
         self.now = 1_000_000.0
-        self.db = Database(":memory:")
+        self.db = db or Database(":memory:")  # give the same one to pretend that the server restarted
         self.db.set_setting("armed", "1" if armed else "0")
         self.hub = Hub(Settings(_env_file=None, **{"mold_hold_seconds": 120, **settings}), self.db, self._publish, clock=lambda: self.now)
         self.clock_changed = 0.0

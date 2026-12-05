@@ -37,7 +37,12 @@ The server on the laptop (Python, FastAPI). It:
 - Jarvis does not know who is speaking. The wake word is not a security check (see `ai/jarvis/README.md`).
 - Jarvis never gives an old reading as the current one, and never says that the house is safe. An old danger is still
   a danger. Missing readings are never replaced with 0 or "no flame".
-- Old readings of a plant that has stopped reporting cannot raise new dry plant alerts.
+- Old readings of a plant that has stopped reporting cannot raise new dry plant alerts. An invalid flame, gas, soil or
+  climate reading stays invalid until that sensor sends a valid one.
+- A flame or gas danger is saved straight away, and is still a danger after a restart. If it cannot be saved or
+  loaded, the alarm cannot be silenced.
+- How old something is never depends only on the computer's clock, which can be changed.
+- Toggle is refused unless the device's current state is confirmed. On and off still work.
 - The temperature, humidity and air quality are checked, timed and saved separately. Old or missing readings cannot
   raise or end a mold warning (see `docs/HOUSE_TOOLS.md`).
 - The pump always gets a time limit (10 s by default, 60 s at most).

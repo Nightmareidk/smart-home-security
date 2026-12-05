@@ -4,6 +4,7 @@
 // The server, broker and database are real. The boards are pretend ones, so that they send exactly what each check
 // needs. Nothing here tests a real alarm. climate.mjs uses the same pretend house.
 import { climateChecks } from './climate.mjs';
+import { reliabilityChecks } from './reliability.mjs';
 import { database, runPython, scenario, sleep, startBoards, startBroker, startServer, startSimulator, stop, TOKEN, url } from './harness.mjs';
 
 const LIMIT = 6; // seconds. A short server setting, so the checks do not take long.
@@ -54,16 +55,20 @@ export async function safetyChecks(ctx) {
   let boards;
 
   /** A new broker (so nothing is stored), a new server, and no alerts. */
-  const restart = async ({ broker = true, settings = {} } = {}) => {
+  /** clean: false keeps the alerts and the saved settings, like a real restart. whileStopped runs while no server is running. */
+  const restart = async ({ broker = true, settings = {}, clean = true, whileStopped } = {}) => {
     beat(null);
     await stop('server-demo');
+    await whileStopped?.();
     if (broker) {
       await stop('boards');
       await stop('broker');
       await startBroker();
       boards = await startBoards();
     }
-    runPython(['-c', 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM alerts"); c.execute("DELETE FROM settings"); c.commit()', database('demo')]);
+    if (clean) {
+      runPython(['-c', 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM alerts"); c.execute("DELETE FROM settings"); c.commit()', database('demo')]);
+    }
     await startServer('demo', { ...SETTINGS, ...settings });
   };
   const addAlerts = (rows) =>
@@ -757,4 +762,10 @@ c.commit()`,
       return () => boards.connected > before;
     },
   });
+  await reliabilityChecks({
+    ...ctx, words, server, until, see, promises, restart, normal, beat, open, tab, problemsOnPage,
+    send: (...message) => boards.send(...message),
+    commands: () => boards.commands,
+  });
+  beat(null);
 }

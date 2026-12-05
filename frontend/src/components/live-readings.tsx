@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Big, Button, Card, Label, Meter, Muted, Pill } from '@/components/ui';
+import { Big, Button, Card, Label, Meter, Muted, Pill, SwitchRow } from '@/components/ui';
 import { useConnection } from '@/lib/connection';
-import { armedPill, doorPill, liveNote, readingNote, viewMold, viewReading, viewSafety, type Note, type PillView, type ReadingView } from '@/lib/freshness';
+import { armedPill, deviceHint, doorPill, liveNote, readingNote, viewMold, viewReading, viewSafety, type Note, type PillView, type ReadingView } from '@/lib/freshness';
 import { num } from '@/lib/format';
 import { useLive } from '@/lib/use-live';
 import { colors } from '@/theme';
@@ -206,6 +206,34 @@ export function SoilCard({ meters = false }: { meters?: boolean }) {
         );
       })}
       {shared ? <ReadingNote note={shared} /> : null}
+    </Card>
+  );
+}
+
+// ---- quick controls ---------------------------------------------------------------------------------------------
+
+const QUICK = [
+  ['Light', 'light'],
+  ['Fan', 'fan'],
+  ['Humidifier', 'humidifier'],
+] as const;
+
+/** On and off, never toggle. A switch shows the last report, and says if that is not confirmed. */
+export function QuickControls() {
+  const { snapshot, act } = useConnection();
+  const { live, connected } = useLive();
+  return (
+    <Card>
+      <Label>Quick controls</Label>
+      {QUICK.map(([label, name]) => (
+        <SwitchRow
+          key={name}
+          label={label}
+          hint={live ? (deviceHint(live.devices[name], connected) ?? undefined) : undefined}
+          value={snapshot?.actuators[name]}
+          onChange={(on) => act((api) => api.setActuator(name, on ? 'on' : 'off'))}
+        />
+      ))}
     </Card>
   );
 }

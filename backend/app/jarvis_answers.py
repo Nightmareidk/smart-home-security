@@ -83,6 +83,12 @@ def _label(reading: dict) -> str:
     return f"{name} for plant {reading['plant']}" if "plant" in reading else name
 
 
+def _reading_name(reading: dict) -> str:
+    """For example "soil moisture reading for plant 1"."""
+    name = READINGS[reading["sensor"]][0]
+    return f"{name} reading for plant {reading['plant']}" if "plant" in reading else f"{name} reading"
+
+
 def _value(reading: dict) -> str:
     return READINGS[reading["sensor"]][1](reading["value"])
 
@@ -99,7 +105,7 @@ def readings(*items: dict) -> str:
     when = ago(first["age_seconds"])
     if first["value"] is None:
         if first["status"] == "invalid":
-            return f"The {names[0]} reading I received was not valid, so I cannot tell you the {names[0]}."
+            return f"The {_reading_name(first)} I received was not valid, so I cannot tell you the {names[0]}."
         if first["sensor"] in ("air_quality", "pressure"):  # a board does not have to send these, so "yet" could be wrong
             return f"I do not have a current {join(names, 'or')} reading.{_problem_sentence(first['problem'])}"
         return f"I have not received a {join(names, 'or')} reading yet.{_problem_sentence(first['problem'])}"
@@ -113,7 +119,9 @@ def readings(*items: dict) -> str:
         return f"{last}, but I do not know when {it.lower()} {was} measured, so I cannot confirm {them} now."
     received = f", received {when}" if when else ""
     if first["status"] == "invalid":
-        return f"The newest {names[0]} reading was not valid. {last}{received}, so I cannot confirm it now."
+        return f"The newest {_reading_name(first)} was not valid. {last}{received}, so I cannot confirm it now."
+    if first["status"] == "restored":
+        return f"{last}{received}, before the server restarted, so I cannot confirm {them} now."
     return f"{last}{received}, but {_problem(first['problem'])}, so I cannot confirm {them} now."
 
 
@@ -287,6 +295,8 @@ def _dangers(fire: dict) -> list[str]:
         elif sensor["danger"]:
             level = "" if sensor["sensor"] == "flame" else f" at {sensor['value']:g} out of 100"
             time = f", {when}" if when else ", but I do not know when"
+            if sensor["status"] == "restored":
+                time = f"{time}, before the server restarted"
             before.append(
                 f"Warning: the last {sensor['sensor']} reading showed danger{level}{time}. "
                 "I cannot confirm it now, but treat it as a real danger until a new reading shows otherwise."
@@ -319,6 +329,7 @@ def _no_danger(fire: dict, about: str | None) -> list[str]:
                 "stale": "it is outdated",
                 "unknown_time": "I do not know when it was measured",
                 "invalid": "the newest one was not valid",
+                "restored": "it was saved before the server restarted",
             }.get(sensor["status"]) or _problem(sensor["problem"])
             parts.append(f"The last {name} reading showed no danger{f', {when}' if when else ''}, but {doubt}.")
     return parts
@@ -340,7 +351,12 @@ def safety(fire: dict, open_alerts: dict, about: str | None = None) -> str:
     """Any danger and any critical alert come first, whichever sensor the question was about."""
     unconfirmed = [name for name in fire["unconfirmed"] if about in (None, name)]
     dangers = _dangers(fire)
-    return " ".join([*dangers, *_critical(open_alerts), *_no_danger(fire, about), *_limits(unconfirmed, open_alerts, dangers)])
+    # Asked about one sensor: the other one matters too, if it cannot be checked.
+    other = {"flame": "gas", "gas": "flame"}.get(about or "")
+    unknown = [] if not other or other not in fire["unconfirmed"] or fire[other]["danger"] else [
+        f"I have no reliable {other} reading, so I cannot tell you if there is {'a fire' if other == 'flame' else 'a gas leak'}."
+    ]
+    return " ".join([*dangers, *_critical(open_alerts), *_no_danger(fire, about), *unknown, *_limits(unconfirmed, open_alerts, dangers)])
 
 
 # ---------------------------------------------------------------- connections
@@ -388,6 +404,7 @@ def _sensors(sensors: list[dict]) -> list[str]:
             "invalid": f"The newest {join(found)} readings were not valid." + (f" The last valid ones arrived {when}." if when else ""),
             "unknown_time": f"I do not know when the {join(found)} readings were measured.",
             "disconnected": f"New {join(found)} readings cannot arrive now.{updated}",
+            "restored": f"The {join(found)} readings were saved before the server restarted, so they are not current.",
         }[status])
     return parts
 

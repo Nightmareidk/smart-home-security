@@ -239,8 +239,17 @@ class Database:
         return rows[0]["value"] if rows else default
 
     def set_setting(self, key: str, value: str) -> None:
-        self._run(
-            "INSERT INTO settings (key, value) VALUES (?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (key, value),
-        )
+        self.set_settings({key: value})
+
+    def set_settings(self, values: dict[str, str]) -> None:
+        """Saves them all in one transaction: if one cannot be saved, none of them is."""
+        with self._lock:
+            try:
+                self._conn.executemany(
+                    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    list(values.items()),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise

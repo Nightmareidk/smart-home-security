@@ -62,8 +62,9 @@ Sensors should send a reading every 2 to 10 seconds (`docs/CONTRACT.md`), so an 
 | `fresh` | Not older than the limit. This is the only status that counts as current |
 | `stale` | Older than the limit |
 | `missing` | Never received. If a sensor is left out of a message, its last value just gets older |
-| `invalid` | The newest value cannot be right. `value` is the last valid one, if there is one |
-| `unknown_time` | The broker had stored the message, or the clock was set back, so nobody knows how old it is |
+| `invalid` | The newest value cannot be right. `value` is the last valid one, if there is one. It stays invalid until **that sensor** sends a valid live value |
+| `unknown_time` | The broker had stored the message, so nobody knows how old it is |
+| `restored` | Flame and gas only: a danger that was saved before the server restarted (see below). It is never current |
 | `disconnected` | The server has lost the broker, or the board is offline. `problem` says which |
 
 The limit is **60 seconds**. This is a first choice, and **the hardware team still has to confirm it**. All the sensors
@@ -78,6 +79,23 @@ The sources are `environment`, `soil` and `fire`.
 
 The limit is not how often a board sends readings. A board that sends one every 10 seconds can miss several before its
 reading is outdated.
+
+### Times and how old something is
+
+There are two kinds of time, and they are used for different things:
+
+| | The normal clock (wall clock) | The steady clock (monotonic) |
+|---|---|---|
+| What it is | The date and time on the computer | A counter that only moves forward while the server runs |
+| Can someone change it? | Yes, and the computer can correct it by itself | No |
+| Used for | Times that people read, and the times saved in the database | How long ago something happened, while the server runs |
+| After a restart | Still means the same | Starts again, so it is never saved |
+
+**The age of a reading is the larger of the two ages.** If the clock is moved back, the steady clock still knows the
+real age, so an old reading cannot look new. If the clock is moved forward, or a laptop sleeps, a reading can look older
+until the next one arrives, which is the safe direction. The same is used for how long a command has waited, and for
+the saving interval of the history, so moving the clock back no longer stops the history from being saved. The app does
+the same with the clocks on the phone, so a phone's clock cannot make a reading look newer either.
 
 ## Each climate sensor is separate
 
@@ -152,6 +170,29 @@ and that is normal. So **age alone never makes a state doubtful**. These things 
 
 - **A sent command is not a report.** It is in `pending_command` until the board sends a new report. A stored message
   or an invalid one does not count. This is only kept in memory, so it is forgotten when the server restarts.
+- **The app's switches show the last report.** Under a switch, the app says **Not confirmed** if its state is not
+  `reported`, and **Command … sent · Not confirmed yet** while a command waits. The switch does not move until the board
+  reports.
+
+### Toggle
+
+On and off do not need to know the current state. **Toggle does**, because it has to work out the opposite, so the server
+never guesses. `Hub._opposite` decides it for the app, every direct request and JARVIS (JARVIS used to work it out
+itself). It refuses, and sends nothing, if:
+
+| The device | Why it cannot be toggled |
+|---|---|
+| Has never reported | Nothing is known |
+| Was last reported by a stored message | It may be old, for example after the server restarted |
+| Has not reported since the server reconnected to the broker | A change could have been missed |
+| Is on a board that is offline, or the broker is lost | Nothing new can arrive |
+| Sent an invalid report | Its state is not known |
+| Has a command waiting for its report | Nobody knows if that command worked, so a second one could undo or repeat it |
+
+The answer is 403 with the reason, and JARVIS suggests "turn on" or "turn off" instead. **Age alone never stops toggle**,
+because devices only report changes. Toggling the buzzer is also checked by the alarm rules below. Messages are handled
+on the same loop as commands, so nothing can arrive between the check and the command. If two toggles arrive at once,
+the second one sees that the first is waiting, and is refused.
 - **A report is not proof.** It can say that the fan is switched on, but not that the fan is turning.
 - **Stored (retained) messages:** the broker marks them when it sends them again, and marks new messages as live. The
   server uses this mark, so the MQTT contract did not need to change.
@@ -185,7 +226,31 @@ The camera board sends no data to the server (camera events come from the laptop
 ## Fire, gas and safety
 
 - **An old danger is still a danger.** It stays until a new, valid, live reading **from the same sensor** shows no
-  danger. A message that leaves the sensor out, a stored message and an invalid value do not end it.
+  danger. A message that leaves the sensor out, a stored message, an invalid value, a lost connection, a restart and
+  pressing **Got it** do not end it. If both sensors showed danger, one that recovers does not end the other.
+- **An invalid flame or gas reading stays invalid** until that sensor sends a valid live value, even if other messages
+  leave it out. Before Stage 2.2.3, the older value looked fresh again, which could have allowed the alarm to be
+  silenced.
+
+### A danger survives a restart
+
+When a flame or gas reading **starts or ends a danger**, the server saves it straight away in the existing `settings`
+table, as `danger.flame` and `danger.gas`. It is not held back like the history, and nothing is saved while nothing
+changes, so it adds very few writes. **No new table was needed.** Both sensors of one message are saved in **one
+transaction**, so a crash cannot save one of them and lose the other.
+
+```json
+{"danger": true, "value": 85, "at": 1764680000.0}
+```
+
+After a restart, a saved danger is loaded before the server connects to the broker. Its status is `restored`: it is
+shown as a last known danger, with its time, but it is **never** fresh, and silencing the alarm is refused. A stored
+(retained) message from the broker cannot end it. A new live, valid reading of that sensor can, as before.
+
+**If saving or loading fails** (a locked or damaged database, a full disk), the server writes an error to its log, keeps
+the danger in memory, and refuses to silence the alarm with the reason `storage`. While saving fails, it tries again with
+every new reading. It only trusts the saved state again once both sensors have sent a new live reading, and both were
+saved. A saved value that is not in the right form counts as a failure, never as "no danger".
 - `status` is `danger` (current), `last_known_danger` (not current), `unknown`, or `no_danger_detected`. The last one is
   only used when **both** sensors have a fresh reading with no danger.
 - JARVIS says any danger first, then any open critical alert, whatever was asked about.
@@ -206,6 +271,7 @@ It is only allowed if **all** of these are confirmed. Anything missing, old or u
 |---|---|
 | No danger in the last flame and gas readings, **even if they are old** | `danger` |
 | No open critical alerts, counting every one | `critical_alert`, or `alerts_unavailable` if they cannot be read |
+| The saved fire and gas danger could be saved and loaded | `storage` |
 | A fresh and valid reading from both the flame and the gas sensor | `sensors` |
 | The server is connected to the broker | `mqtt` |
 | The plant board (flame and gas sensors) and the door board (buzzer) are online | `boards` |
@@ -251,21 +317,22 @@ limit is always the server's: it is not written in the app (`frontend/src/lib/fr
 
 ## Known limits
 
-- All of these details are kept in memory and start again when the server restarts. A danger reading is forgotten too,
-  unless the broker had stored it. The alert stays saved, and while it is open it still blocks silencing the alarm.
-  Silencing also stays blocked until there are new flame and gas readings.
+- Most of these details are kept in memory and start again when the server restarts. Flame and gas dangers are saved
+  (see above), and so are the alerts. A command that was waiting for its report is forgotten, but toggle stays refused
+  until the device reports again.
+- Only the start and the end of a danger are saved, with the value at that moment. If the gas level rises further, the
+  saved value is the first dangerous one.
 - No document says for certain which board has the buzzer. `docs/ARCHITECTURE.md` and `hardware/PINS.md` say the door
   board, and the rules for silencing use that. The simulator sends it from the plant board. **The hardware team needs
   to confirm this.**
-- **The flame and gas sensors can still look fresh after an invalid reading.** If the next message leaves that sensor out,
-  its older value counts as fresh again until it is too old. **This can allow the alarm to be silenced** when it should
-  still be refused. It should be fixed in Stage 2.2.3. The soil sensors have the same problem, but only if a plant is
-  sent without a value. The climate sensors do not have it any more.
+- **Software cannot remove every race.** A danger that a sensor sees just after a silence command was checked and sent
+  cannot stop that command. A board, the network or the broker can also lose a message. That is why a sent command is
+  never called done.
 - Starting the mold time again after a gap, instead of pausing it, is a first choice. **The biology team has to confirm
   it.** If readings are often missing for longer than the limit, or are often invalid, a real risk might never be
   measured for long enough to raise a warning.
-- If the computer's clock is moved back, a reading can be shown as fresh for longer than it should. It cannot raise or
-  end a mold warning.
+- If the computer's clock is moved forward, or a laptop sleeps, readings look outdated until the next ones arrive. This
+  can delay silencing the alarm or a mold warning by a few seconds, but it can never allow either too early.
 - `get_connectivity_status` lists the temperature and the humidity, but not air quality, because a board does not have
   to send it.
 - If a command asks for the state that a device already has, a real board might not report again. The command would

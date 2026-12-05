@@ -38,6 +38,9 @@ def silence_problems(tools: HouseTools) -> list[dict[str, str]]:
         elif critical:
             add("critical_alert", f"There are {critical} open critical alerts. Check the house, then press Got it on each one in the app.")
 
+    if fire["storage"] != "ok":
+        add("storage", "The server could not save or load the last fire and gas danger, so it cannot be trusted.")
+
     unreliable = [name for name in ("flame", "gas") if fire[name]["status"] != "fresh"]
     if unreliable:
         add("sensors", f"There is no reliable new reading from the {' and '.join(unreliable)} sensor{'s' if len(unreliable) > 1 else ''}.")

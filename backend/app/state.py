@@ -1,3 +1,5 @@
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,6 +25,7 @@ class Report:
     at: float | None  # None for a message the broker had stored (retained): nobody knows when it was sent
     order: int  # a later report has a higher number, whatever the clock says
     connection: int  # which connection to the broker it arrived on
+    steady: float = 0.0  # when it arrived, on a clock that nobody can change (HomeState.steady). Only for this run
 
 
 @dataclass(frozen=True)
@@ -31,6 +34,7 @@ class Pending:
 
     action: str
     at: float
+    steady: float = 0.0  # when it was sent, on the clock that nobody can change
 
 
 @dataclass(frozen=True)
@@ -70,20 +74,33 @@ class HomeState:
     pending: dict[str, Pending] = field(default_factory=dict)
     mqtt: MqttLink = field(default_factory=MqttLink)
     report_count: int = 0
+    # A clock that only moves forward, for how old something is. The Hub sets it. It means nothing after a restart.
+    steady: Callable[[], float] = time.monotonic
+    # Flame or gas dangers that were saved before the server restarted, and when they were seen. A new live reading of
+    # that sensor removes it. Until then it is a last known danger, never a current reading.
+    restored: dict[str, float] = field(default_factory=dict)
+    danger_storage_failed: bool = False  # a danger could not be saved or loaded, so the saved state cannot be trusted
 
     def _reported(self, key: str, now: float, retained: bool) -> None:
         self.report_count += 1
-        self.reports[key] = Report(None if retained else now, self.report_count, self.mqtt.connection)
+        self.reports[key] = Report(None if retained else now, self.report_count, self.mqtt.connection, self.steady())
         self.invalid.discard(key)
         if not retained:  # a stored message was sent earlier, so it cannot be the answer to a command
             self.pending.pop(key, None)
+            self.restored.pop(key, None)
 
     def _check(self, key: str, given: Any, value: Any) -> None:
-        """Remember if a value was sent that cannot be used. A value that was left out is missing, not invalid."""
+        """Remember if a value was sent that cannot be used. It stays invalid until that sensor sends a valid value:
+        leaving it out of the next message proves nothing, and neither does a stored message."""
         if given is not None and value is None:
             self.invalid.add(key)
-        else:
-            self.invalid.discard(key)
+
+    def restore(self, key: str, value: Any, at: float) -> None:
+        """A danger that was saved before the server restarted. Its time is the normal clock's, so it is only shown."""
+        self.fire[key] = value
+        self.report_count += 1
+        self.reports[key] = Report(None, self.report_count, self.mqtt.connection, self.steady())
+        self.restored[key] = at
 
     # Each apply_* returns True when the data was accepted, so bad messages can be ignored.
     #
@@ -118,7 +135,8 @@ class HomeState:
         self.soil_fresh = {}
         plants = data.get("plants")
         if not isinstance(plants, list):
-            self.invalid.add("soil")
+            # Nobody can tell which plant this was about, so none of them can be trusted until each one reports again.
+            self.invalid.update(["soil", *(f"soil_{pid}" for pid in self.soil)])
             return False
         self.invalid.discard("soil")
         accepted = False
@@ -126,7 +144,9 @@ class HomeState:
             if not isinstance(p, dict):
                 continue
             pid = p.get("id")
-            if not isinstance(pid, int) or isinstance(pid, bool) or not 0 <= pid < 100 or (retained and pid in self.soil):
+            if not isinstance(pid, int) or isinstance(pid, bool) or not 0 <= pid < 100:
+                continue
+            if retained and (pid in self.soil or f"soil_{pid}" in self.invalid):
                 continue
             moisture = _num(p.get("moisture_pct"), 0, 100)
             self._check(f"soil_{pid}", p.get("moisture_pct"), moisture)
@@ -145,7 +165,7 @@ class HomeState:
         flame = data.get("flame")
         values = {"flame": flame if isinstance(flame, bool) else None, "gas_level": _num(data.get("gas_level"), 0, 100)}
         for key, value in values.items():
-            if retained and key in self.fire:
+            if retained and (key in self.fire or key in self.invalid):
                 continue
             self._check(key, data.get(key), value)
             if value is not None:

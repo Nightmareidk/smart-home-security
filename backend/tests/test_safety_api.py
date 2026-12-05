@@ -117,7 +117,7 @@ UNSAFE = {
     "stored readings only": (
         lambda h: (forget(h, "flame", "gas_level"), h.message(FIRE, {"flame": False, "gas_level": 5}, retained=True)), "sensors",
     ),
-    "the clock was set back": (lambda h: wait(h, -3600), "sensors"),
+    "the clock was set back after the readings got old": (lambda h: (wait(h, 70), h.change_clock(-60)), "sensors"),
     "broker lost": (lambda h: h.hub.mqtt_down(), "mqtt"),
     "reconnected, boards not heard from": (reconnect, "boards"),
     "sensor board offline": (lambda h: board(h, "plant", False), "boards"),

@@ -120,13 +120,16 @@ def test_a_stored_message_has_an_unknown_time_until_a_new_one_arrives(house):
     assert (environment(house)["temperature"]["value"], environment(house)["temperature"]["status"]) == (24, "fresh")
 
 
-def test_a_clock_that_moved_back_gives_an_unknown_time_not_a_fresh_reading(house):
+def test_a_clock_that_moved_back_does_not_change_how_old_a_reading_is(house):
     house.message(ENV, {"temp_c": 24, "humidity": 50})
-    house.now -= 3  # a small correction
-    assert (environment(house)["temperature"]["status"], environment(house)["temperature"]["age_seconds"]) == ("fresh", 0.0)
-    house.now -= 3600
+    house.now += 2
+    house.change_clock(-3)  # a small correction
+    assert (environment(house)["temperature"]["status"], environment(house)["temperature"]["age_seconds"]) == ("fresh", 2.0)
+    house.change_clock(-3600)  # the steady clock still knows that it is 2 seconds old
     temperature = environment(house)["temperature"]
-    assert (temperature["status"], temperature["last_updated"], temperature["age_seconds"]) == ("unknown_time", None, None)
+    assert (temperature["status"], temperature["last_updated"], temperature["age_seconds"]) == ("fresh", START, 2.0)
+    house.now += 59
+    assert environment(house)["temperature"]["status"] == "stale"
 
 
 @pytest.mark.parametrize("zone", ["UTC0", "EST5EDT", "IST-5:30"])

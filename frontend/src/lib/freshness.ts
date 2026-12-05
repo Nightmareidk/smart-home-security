@@ -73,6 +73,8 @@ export function readingNote({ value, status, problem, age, current }: ReadingVie
     return warning(`Sensor unavailable · ${lost ?? (status === 'invalid' ? 'The reading was not valid' : 'No reading received')}`);
   }
   const known = age === null ? 'Last known value' : `Last known value from ${ageText(age)}`;
+  // Said before a lost board, because a danger from before the restart matters more. A lost app is still said first.
+  if (status === 'restored') return warning(`Saved before the server restarted · ${known}`);
   if (lost) return warning(`${lost} · ${known}`);
   if (status === 'stale') return warning(`Outdated reading · ${known}`);
   if (status === 'invalid') return warning(`The newest reading was not valid · ${known}`);
@@ -162,6 +164,18 @@ export function doorPill(door: DeviceReport, connected: boolean): PillView {
   const unlocked = door.state === 'unlocked';
   if (connected && door.status === 'reported') return { text: unlocked ? 'Unlocked' : 'Locked', tone: unlocked ? 'warning' : 'good' };
   return { text: `Last known: ${door.state}`, tone: unlocked ? 'warning' : 'muted' };
+}
+
+/**
+ * What a switch says under its name. Nothing if its state is confirmed. A switch shows the last report, and a sent
+ * command is not a report, so the switch does not move until the board answers.
+ */
+export function deviceHint(device: DeviceReport | undefined, connected: boolean): string | null {
+  const command = device?.pending_command;
+  if (command) return `Command to turn it ${command.action} sent · Not confirmed yet`;
+  if (!device || device.state === null) return 'State unknown';
+  if (connected && device.status === 'reported') return null;
+  return `Last known: ${device.state} · Not confirmed`;
 }
 
 /** The app talks to the server, and the server talks to the house. Either connection can be lost. */

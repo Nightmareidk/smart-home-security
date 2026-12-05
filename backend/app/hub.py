@@ -9,9 +9,10 @@ from .alarm import silence_problems
 from .config import Settings
 from .db import Database, valid_metric
 from .house_tools import HouseTools
+from .jarvis_answers import DEVICES
 from .models import ACTUATORS, ActuatorCommand, DoorCommand, LabResult
 from .rules import Alert, RuleEngine
-from .state import HomeState, MqttLink, Pending
+from .state import HomeState, MqttLink, Pending, _num
 
 log = logging.getLogger("home.hub")
 
@@ -22,6 +23,8 @@ SAVED_CLIMATE = ("temp_c", "humidity", "iaq")  # air pressure is not saved
 PUMP_MAX_SECONDS = 60.0
 PUMP_DEFAULT_SECONDS = 10.0
 DOOR_UNLOCK_DEFAULT_SECONDS = 5.0
+# The fire sensors whose danger is saved, and their names in the settings table (danger.flame and danger.gas).
+DANGER_SENSORS = {"flame": "flame", "gas_level": "gas"}
 # Open apps get a state message at least this often, so they can tell when the messages have stopped.
 HEARTBEAT_SECONDS = 10
 
@@ -40,6 +43,23 @@ class SilenceRefused(CommandRefused):
         self.problems = problems
 
 
+class ToggleRefused(CommandRefused):
+    """Toggle needs the device's current state, and it is not confirmed. On and off do not need it."""
+
+    def __init__(self, device: str, reason: str):
+        super().__init__(f"The {DEVICES[device]} was not toggled, because its current state is not confirmed: {reason}. Send on or off instead.")
+        self.device, self.reason = device, reason
+
+
+# Why a device's state is not confirmed, from its status in house_tools.py.
+NOT_CONFIRMED = {
+    "unknown": "it has not reported its state",
+    "unknown_time": "its last report was stored by the broker, so it may be old",
+    "stale": "the server has reconnected to the MQTT broker since its last report",
+    "invalid": "its last report was not valid",
+}
+
+
 class CommandFailed(Exception):
     """The command was allowed but could not be sent (broker is down)."""
 
@@ -54,14 +74,18 @@ class Hub:
         self.now = clock
         self.steady = time.monotonic  # only for lengths of time: nobody can change this clock
         self.state = HomeState()
+        self.state.steady = lambda: self.steady()
         self.rules = RuleEngine(settings, self.state)
         # Only what the tools need to read. They are not given the Hub or the database, which could change something.
         self.tools = HouseTools(self.state, settings, db.open_alert_summary, lambda: self.now())
         self.clients: set[Any] = set()  # websockets: anything with an async send_json
         self._state_sent_at = time.monotonic()  # a clock that never jumps
         self._mqtt_sent = self.state.mqtt
-        self._last_stored: dict[str, float] = {}
+        self._last_stored: dict[str, tuple[float, float]] = {}  # when each metric was last saved, on both clocks
+        self._saved_danger: dict[str, bool] = {}  # what is saved for each fire sensor
+        self._saved_since_failure: set[str] = set()
         self.state.armed = db.get_setting("armed", "0") == "1"
+        self._restore_dangers()
 
     # ---- live clients ------------------------------------------------------
 
@@ -151,6 +175,8 @@ class Hub:
                     alerts = self.rules.on_soil(now)
             case ["sensor", "fire"]:
                 accepted = self.state.apply_fire(data, now, retained)
+                if accepted and not retained:
+                    self._save_dangers(now)  # straight away: not held back like the history
                 if accepted:  # also if it was retained: a possible fire always counts
                     alerts = self.rules.on_fire_sensor(now)
             case ["door", "state"]:
@@ -197,11 +223,68 @@ class Hub:
         return True
 
     def _store(self, metric: str, value: float, now: float) -> None:
-        """Save a reading, but only every few seconds so the database does not fill up."""
-        last = self._last_stored.get(metric)
-        if last is None or now - last >= self.s.reading_store_interval:
-            self._last_stored[metric] = now
+        """Save a reading, but only every few seconds so the database does not fill up.
+
+        The time that has passed is the larger of the two clocks', so moving the computer's clock back cannot stop
+        saving. The saved time is still the normal clock's.
+        """
+        steady, last = self.steady(), self._last_stored.get(metric)
+        if last is None or max(now - last[0], steady - last[1]) >= self.s.reading_store_interval:
+            self._last_stored[metric] = (now, steady)
             self.db.add_reading(metric, value, now)
+
+    # ---- fire and gas danger that survives a restart ---------------------------------------------------------
+    # Saved in the settings table as danger.flame and danger.gas, only when a danger starts or ends. Nothing that
+    # cannot be saved or loaded is ever taken to mean that there is no danger: silencing is refused instead.
+
+    def _is_danger(self, key: str, value) -> bool:
+        return value is True if key == "flame" else value >= self.s.gas_alert_level
+
+    def _restore_dangers(self) -> None:
+        try:
+            for key, name in DANGER_SENSORS.items():
+                raw = self.db.get_setting(f"danger.{name}")
+                saved = json.loads(raw) if raw is not None else {"danger": False}
+                if not isinstance(saved, dict) or not isinstance(saved.get("danger"), bool):
+                    raise ValueError(f"danger.{name} is not in the right form")
+                if saved["danger"]:
+                    value, at = saved.get("value"), saved.get("at")
+                    valid = value is True if key == "flame" else _num(value, 0, 100) is not None
+                    if not valid or _num(at, 0, float("inf")) is None:
+                        raise ValueError(f"danger.{name} is not in the right form")
+                    self.state.restore(key, value, float(at))
+                self._saved_danger[key] = saved["danger"]
+        except Exception:
+            log.exception("Could not load the saved fire and gas danger. Silencing the alarm is refused until it is saved again.")
+            self.state.danger_storage_failed = True
+            self._saved_danger.clear()
+
+    def _save_dangers(self, now: float) -> None:
+        """After a live fire message: saves each sensor whose danger started or ended. While saving has failed, it
+        saves every new reading, and it only trusts the saved state again once both sensors have been saved."""
+        st = self.state
+        changed = {key: self._is_danger(key, value) for key, value in st.fire_fresh.items()}
+        if not st.danger_storage_failed:
+            changed = {key: danger for key, danger in changed.items() if self._saved_danger.get(key) != danger}
+        if not changed:
+            return
+        try:
+            # One transaction, so a crash cannot save one sensor of a message and lose the other.
+            self.db.set_settings({
+                f"danger.{DANGER_SENSORS[key]}": json.dumps({"danger": danger, "value": st.fire_fresh[key], "at": now})
+                for key, danger in changed.items()
+            })
+        except Exception:
+            log.exception("Could not save the fire and gas danger. Silencing the alarm is refused until it can be saved.")
+            st.danger_storage_failed = True
+            for key in changed:
+                self._saved_danger.pop(key, None)
+            self._saved_since_failure.clear()
+            return
+        self._saved_danger.update(changed)
+        self._saved_since_failure.update(changed)
+        if st.danger_storage_failed and self._saved_since_failure >= set(DANGER_SENSORS):
+            st.danger_storage_failed = False
 
     def _damp_and_warm(self) -> bool | None:
         return self.tools.get_environment_status()["mold"]["damp_and_warm"]
@@ -242,7 +325,7 @@ class Hub:
             raise CommandRefused("Unknown device")
         action = cmd.action
         if action == "toggle":
-            action = "off" if self.state.actuators.get(name) else "on"
+            action = self._opposite(name)
         # "On for 1 second" also stops the buzzer, because the board then turns it off by itself. There is nothing to
         # wait for between this check and sending, so a new reading cannot arrive in the middle.
         if name == "buzzer" and (action == "off" or cmd.seconds is not None):
@@ -258,8 +341,22 @@ class Hub:
             payload["seconds"] = seconds
         if not self.publish(f"home/actuator/{name}/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
-        self.state.pending[f"actuator/{name}"] = Pending(action, self.now())
+        self.state.pending[f"actuator/{name}"] = Pending(action, self.now(), self.steady())
         return payload
+
+    def _opposite(self, name: str) -> str:
+        """What toggle means now. It never guesses: the last report must be live, on this connection, from a board that
+        is not offline, and no command can be waiting for an answer. Nothing can arrive while this runs."""
+        device = self.tools.get_device_status()["devices"][name]
+        if device["pending_command"]:
+            reason = "a command sent to it has not been confirmed yet"
+        elif device["status"] == "disconnected":
+            reason = "the server is not connected to the MQTT broker" if device["problem"] == "mqtt_disconnected" else f"the {device['board']} board is offline"
+        elif device["status"] != "reported" or device["state"] not in ("on", "off"):
+            reason = NOT_CONFIRMED.get(device["status"], "it cannot be confirmed now")
+        else:
+            return "off" if device["state"] == "on" else "on"
+        raise ToggleRefused(name, reason)
 
     def set_door(self, cmd: DoorCommand) -> dict:
         if cmd.action == "unlock" and cmd.source == "voice":
@@ -272,7 +369,7 @@ class Hub:
             raise CommandRefused("Face unlock needs the name of the person.")
         if not self.publish("home/door/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
-        self.state.pending["door"] = Pending(cmd.action, self.now())
+        self.state.pending["door"] = Pending(cmd.action, self.now(), self.steady())
         if cmd.action == "unlock":
             now = self.now()
             method = "face" if cmd.source == "face" else "app"

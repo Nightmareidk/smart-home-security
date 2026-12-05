@@ -607,10 +607,10 @@ def test_a_clock_that_is_moved_forward_does_not_add_time(house):
     assert alerts(house) == [] and mold(house)["measured_seconds"] == 80
 
 
-@pytest.mark.parametrize("change", [3600, -3600, -30, 10 * 86400, -10 * 86400])
-def test_a_big_clock_change_can_delay_an_alert_but_never_cause_or_lose_one(house, change):
+@pytest.mark.parametrize("change", [3600, 10 * 86400])
+def test_moving_the_clock_forward_can_delay_an_alert_but_never_cause_or_lose_one(house, change):
     send(house, NEEDED - 10)
-    house.change_clock(change)
+    house.change_clock(change)  # the readings look old until new ones arrive
     house.tick()
     assert (mold(house)["status"], mold(house)["measured_seconds"]) == ("unknown", 0)
     send(house, NEEDED - 1)
@@ -619,12 +619,24 @@ def test_a_big_clock_change_can_delay_an_alert_but_never_cause_or_lose_one(house
     assert alerts(house) == ["warning"]
 
 
+@pytest.mark.parametrize("change", [-3600, -30, -10 * 86400])
+def test_moving_the_clock_back_changes_nothing(house, change):
+    send(house, NEEDED - 10)
+    house.change_clock(change)
+    house.tick()
+    assert (mold(house)["status"], mold(house)["measured_seconds"]) == ("building", NEEDED - 10)
+    send(house, 9)  # the newest reading is at 110 seconds
+    assert alerts(house) == []
+    send(house, 10)  # readings at 119 and 129 seconds
+    assert alerts(house) == ["warning"]
+
+
 def test_a_clock_that_is_moved_back_cannot_hide_a_gap(house):
     send(house, 100)
     house.now += 40
-    house.change_clock(-40)  # the last readings look new again
+    house.change_clock(-40)  # on the normal clock, the last readings look new again
     house.now += 40
-    assert statuses(house) == ["fresh", "fresh"]
+    assert statuses(house) == ["stale", "stale"]  # but they are 80 seconds old
     house.message(ENV, DAMP)  # 80 s after the last ones
     assert alerts(house) == [] and mold(house)["measured_seconds"] == 0
 

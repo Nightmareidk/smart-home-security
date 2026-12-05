@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass
 
 from . import jarvis_answers as answers
-from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
+from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused, ToggleRefused
 from .models import ActuatorCommand, DoorCommand
 
 WATER_SECONDS = 10
@@ -458,16 +458,21 @@ async def run(hub: Hub, text: str) -> Reply:
             hub.set_actuator("buzzer", ActuatorCommand(action="off"))
             return _sent("silence the alarm", kind)
         if kind in ("actuator", "actuator_toggle"):
-            device, on = NICE[intent.device], intent.on
-            if kind == "actuator_toggle":
-                state = hub.state.actuators.get(intent.device)
-                if state is None:
-                    return Reply(False, f'I do not know if the {device} is on or off, so I have not done anything. Please say "turn on the {device}" or "turn off the {device}".', kind)
-                on = not state
-            hub.set_actuator(intent.device, ActuatorCommand(action="on" if on else "off"))
-            return _sent(f"turn {'on' if on else 'off'} the {device}", kind)
+            device = NICE[intent.device]
+            # The Hub decides what toggle means, so JARVIS and the app cannot disagree (see Hub._opposite).
+            action = "toggle" if kind == "actuator_toggle" else "on" if intent.on else "off"
+            sent = hub.set_actuator(intent.device, ActuatorCommand(action=action))
+            return _sent(f"turn {sent['action']} the {device}", kind)
     except SilenceRefused as e:
         return Reply(False, f"I have not done anything. {e}", kind)
+    except ToggleRefused as e:
+        device = NICE[e.device]
+        return Reply(
+            False,
+            f"I cannot toggle the {device} because its current state is not confirmed: {e.reason}. "
+            f'I have not done anything. Say "turn on the {device}" or "turn off the {device}" instead.',
+            kind,
+        )
     except CommandRefused as e:
         return Reply(False, str(e), kind)
     except CommandFailed:

@@ -51,7 +51,8 @@ export interface Reading<T extends number | boolean = number> {
   unit: string | null;
   last_updated: string | null;
   age_seconds: number | null;
-  /** fresh, stale, missing, invalid, unknown_time or disconnected. Only "fresh" can be current. */
+  /** fresh, stale, missing, invalid, unknown_time, disconnected, or restored (a flame or gas danger saved before the
+   * server restarted). Only "fresh" can be current. */
   status: string;
   /** The oldest that a fresh reading can be. This is a server setting. */
   fresh_seconds: number;
@@ -68,6 +69,8 @@ export interface FireAndGas {
   flame: Reading<boolean> & { danger: boolean | null };
   gas: Reading & { danger: boolean | null };
   gas_limit: number | null;
+  /** "failed" if a danger could not be saved or loaded. An older server does not send it. */
+  storage?: string;
 }
 
 /** For devices and the door, which only report a change. An old report can still be right. */

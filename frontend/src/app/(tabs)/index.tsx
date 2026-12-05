@@ -2,16 +2,16 @@ import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { CriticalSummary } from '@/components/critical-alerts';
-import { ClimateCard, ConnectionNotice, MoldCard, SafetyCard, SecurityCard, SoilCard } from '@/components/live-readings';
+import { ClimateCard, ConnectionNotice, MoldCard, QuickControls, SafetyCard, SecurityCard, SoilCard } from '@/components/live-readings';
 import { StatusPill } from '@/components/status-pill';
-import { Button, Card, Label, Muted, Screen, SwitchRow, Title } from '@/components/ui';
+import { Button, Card, Label, Muted, Screen, Title } from '@/components/ui';
 import { otherAlerts } from '@/lib/alerts';
 import { ALERT_TITLE, timeAgo } from '@/lib/format';
 import { useConnection } from '@/lib/connection';
 import { colors, severityColor } from '@/theme';
 
 export default function Home() {
-  const { status, snapshot, alerts, act } = useConnection();
+  const { status, alerts } = useConnection();
   const router = useRouter();
   const latest = otherAlerts(alerts).find((a) => !a.acknowledged);
 
@@ -38,12 +38,7 @@ export default function Home() {
       <SoilCard />
       <SecurityCard />
 
-      <Card>
-        <Label>Quick controls</Label>
-        <SwitchRow label="Light" value={snapshot?.actuators.light} onChange={(on) => act((api) => api.setActuator('light', on ? 'on' : 'off'))} />
-        <SwitchRow label="Fan" value={snapshot?.actuators.fan} onChange={(on) => act((api) => api.setActuator('fan', on ? 'on' : 'off'))} />
-        <SwitchRow label="Humidifier" value={snapshot?.actuators.humidifier} onChange={(on) => act((api) => api.setActuator('humidifier', on ? 'on' : 'off'))} />
-      </Card>
+      <QuickControls />
 
       {latest ? (
         <Card style={{ borderColor: severityColor[latest.severity] }}>

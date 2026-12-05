@@ -331,7 +331,9 @@ def test_toggling_needs_a_known_state(loop, house):
     unknown = House(loop)
     before = unknown.everything()
     reply = unknown.say("toggle the fan")
-    assert reply.ok is False and "do not know if the fan is on or off" in reply.text
+    assert reply.ok is False and "current state is not confirmed: it has not reported its state" in reply.text
+    # The Hub decides what toggle means, so JARVIS asks it once. It refuses, and nothing else changes.
+    assert unknown.calls.pop() == ("set_actuator", "fan", ActuatorCommand(action="toggle"))
     assert unknown.everything() == before
 
     assert house.say("toggle the fan").text == "I sent the command to turn on the fan. It is not confirmed yet."
