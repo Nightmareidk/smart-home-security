@@ -13,7 +13,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const BACKEND = path.join(FRONTEND, '..', 'backend');
+export const BACKEND = path.join(FRONTEND, '..', 'backend');
 const SIMULATOR = path.join(FRONTEND, '..', 'simulator', 'sim.py');
 const WINDOWS = process.platform === 'win32';
 const PYTHON = path.join(BACKEND, '.venv', ...(WINDOWS ? ['Scripts', 'python.exe'] : ['bin', 'python']));

@@ -100,7 +100,7 @@ def readings(*items: dict) -> str:
     if first["value"] is None:
         if first["status"] == "invalid":
             return f"The {names[0]} reading I received was not valid, so I cannot tell you the {names[0]}."
-        if first["sensor"] in ("air_quality", "pressure"):  # these can be left out of a message, so "yet" could be wrong
+        if first["sensor"] in ("air_quality", "pressure"):  # a board does not have to send these, so "yet" could be wrong
             return f"I do not have a current {join(names, 'or')} reading.{_problem_sentence(first['problem'])}"
         return f"I have not received a {join(names, 'or')} reading yet.{_problem_sentence(first['problem'])}"
     if first["status"] == "fresh":
@@ -119,20 +119,57 @@ def readings(*items: dict) -> str:
 
 def environment(status: dict, about: str | None) -> str:
     found = status["readings"]
-    return readings(found[about]) if about else readings(found["temperature"], found["humidity"])
+    if about:
+        return readings(found[about])
+    both = (found["temperature"], found["humidity"])
+    old = [_label(r) for r in both if r["status"] != "fresh"]
+    if not old:
+        return readings(*both)
+    if len(old) == 1:
+        return f"{readings(*both)} I cannot fully assess the room environment without a current {old[0]} reading."
+    return f"{readings(*both)} I cannot assess the room environment without current {join(old)} readings."
 
 
-def mold(status: dict) -> str:
+# Only new readings can end a warning. Missing ones never do, and neither does pressing Got it.
+EARLIER_WARNING = "There was a mold warning earlier. I cannot tell if the risk has ended."
+
+
+def _mold_risk(state: dict) -> str:
+    """If readings were missing after the warning, nobody knows if the air stayed damp, so this does not say that it did."""
+    if state["measured_seconds"] >= state["needed_seconds"]:
+        return "There is a mold risk."
+    return "The air is damp and warm, and an earlier mold warning has not ended."
+
+
+def mold(status: dict, open_alerts: dict) -> str:
     found, state = status["readings"], status["mold"]
     both = readings(found["temperature"], found["humidity"])
+    # "info" is the message that says the levels are safe again.
+    n = sum(g["count"] for g in open_alerts["types"] if g["type"] == "mold_risk" and g["severity"] != "info")
+    warnings = f"There {'is' if n == 1 else 'are'} {count(n, 'open mold warning')}" if n else ""
+
     if state["status"] == "risk":
-        return f"Yes, there is a mold risk. {both} Turn on the fan or open a window."
+        risk = _mold_risk(state)
+        if state["measured_seconds"] >= state["needed_seconds"]:
+            risk = f"Yes, {risk[0].lower()}{risk[1:]}"
+        else:
+            risk += " Some readings were missing, so I started measuring the time again."
+        return f"{risk} {both} Turn on the fan or open a window."
     if state["status"] == "building":
-        return f"Conditions are building, but there is no mold alert yet. {both}"
+        if not warnings:
+            return f"Conditions are building, but there is no mold alert yet. {both}"
+        return f"Conditions are building, but they have not lasted long enough for a new mold warning. {warnings}. {both}"
     if state["status"] == "low":
-        return f"No mold risk right now. {readings(found['humidity'])}"
-    known = " The last readings showed a mold risk." if state["last_known"] == "risk" else ""
-    return f"I cannot confirm the mold risk right now. {both}{known}"
+        return f"No mold risk right now. {readings(found['humidity'])}" + (f" {warnings} from earlier." if warnings else "")
+
+    parts = [f"I cannot confirm the mold risk right now. {both}"]
+    if found["temperature"]["status"] == found["humidity"]["status"] == "fresh":
+        parts.append("The server has reconnected to the MQTT broker, so I need a new reading of both.")
+    if warnings:
+        parts.append(f"{warnings}. I cannot tell if the risk has ended.")
+    elif state["last_known"] == "risk":
+        parts.append(EARLIER_WARNING)
+    return " ".join(parts)
 
 
 def plants(status: dict) -> str:
@@ -383,12 +420,12 @@ def summary(house: dict) -> str:
         return " ".join([*parts, security(house["security"], details=False), _total(house["alerts"]), *end])
 
     parts += _no_danger(house["fire_and_gas"], None)
-    parts += [security(house["security"], details=False), door(house["door"]), environment(house["environment"], None)]
-    risk = house["environment"]["mold"]
+    climate, risk = house["environment"]["readings"], house["environment"]["mold"]
+    parts += [security(house["security"], details=False), door(house["door"]), readings(climate["temperature"], climate["humidity"])]
     if risk["status"] == "risk":
-        parts.append("There is a mold risk.")
-    elif risk["last_known"] == "risk":
-        parts.append("The last readings showed a mold risk, but I cannot confirm it now.")
+        parts.append(_mold_risk(risk))
+    elif risk["status"] == "unknown":
+        parts.append(EARLIER_WARNING if risk["last_known"] == "risk" else "I cannot check the mold risk now.")
     parts += [f"Plant {p['plant']} is dry ({p['value']:g}%)." for p in house["plants"]["plants"] if p["status"] == "fresh" and p["below_dry_limit"]]
     old = [f"plant {p['plant']}" for p in house["plants"]["plants"] if p["status"] != "fresh"]
     if old or not house["plants"]["plants"]:

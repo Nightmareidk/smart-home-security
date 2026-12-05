@@ -18,7 +18,8 @@ single points, real zeros, flat lines, partial buckets, both value scales, and t
 
 `inspect.test.mjs` tests choosing a time on a chart, moving earlier and later, gaps, and the simpler Overview charts.
 `freshness.test.mjs` tests how old readings are and what the app says about them, including danger that is old and an
-older server. `alerts.test.mjs` tests the alert lists: pages, live changes during a slow request, and failures.
+older server. `climate.test.mjs` tests the labels of separate climate readings, and what the app says about mold when
+readings are missing. `alerts.test.mjs` tests the alert lists: pages, live changes during a slow request, and failures.
 `summaries.test.mjs` tests the sentences on the Overview cards, including that they never make claims the readings
 cannot prove. `ts-imports.mjs` is not a test: it lets Node load the app's plain TypeScript files.
 
@@ -40,6 +41,14 @@ errors, navigation, the other screens and whether the Android code builds. **The
 the alarm. They stop the simulator, and use pretend boards (`browser/boards.py`) that send exactly what each check
 needs and record every command. **They do not test a real alarm.**
 
+`browser/climate.mjs` has the checks whose names start with `C`: each climate sensor on its own, a gap in the saved
+history, and the mold timer. It uses the same pretend boards, with much shorter times, and then the real simulator.
+**They do not test real sensors or real mold.** One check takes 1 to 2 minutes, because it waits for a whole minute
+without a humidity reading.
+
+Check 96 compares the height of two pages. A sentence with two dates can need one more line, so the height used to depend
+on the time of day. It now always uses the minute and time zone in which the first design was measured.
+
 It is kept away from your own setup:
 
 - It uses ports 18000 to 18002, 18090, 18883 and 19222. If one is busy, it stops without closing anything.
@@ -54,6 +63,6 @@ Options are environment variables. In PowerShell, remove them afterwards with `R
 
 | Variable | Example | What it does |
 |---|---|---|
-| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, and `^S` is safety |
+| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, and `^C` is climate and mold |
 | `REPEAT` | `$env:REPEAT = '10'` | Repeats each check, to find ones that only fail sometimes |
 | `SHOTS` | `$env:SHOTS = "$env:TEMP\jarvis-shots"` | Saves screenshots in this folder |

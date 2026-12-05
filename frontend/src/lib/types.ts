@@ -86,7 +86,15 @@ export interface DeviceReport {
 export interface LiveStatus {
   environment: {
     readings: Record<'temperature' | 'humidity' | 'air_quality' | 'pressure', Reading>;
-    mold: { status: string; last_known: string | null };
+    mold: {
+      /** risk, building or low. unknown if it cannot be checked now. */
+      status: string;
+      /** The same, from the last readings. "risk" is a warning that has not ended. */
+      last_known: string | null;
+      /** How long damp, warm air has been measured without a gap, and how long a warning needs. An older server does not send these. */
+      measured_seconds?: number;
+      needed_seconds?: number;
+    };
   };
   plants: { plants: PlantReading[]; status: string; dry_limit: number | null; problem: string | null };
   fire_and_gas: FireAndGas;

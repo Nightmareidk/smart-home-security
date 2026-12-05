@@ -472,9 +472,9 @@ def test_jarvis_cannot_set_itself_off(loop):
     """The microphone could hear the speakers, so nothing Jarvis says may be a command."""
     spoken = {jarvis.HELP_TEXT}
     house = House(loop, armed=True)
-    house.message("home/env/bathroom", {"temp_c": 25, "humidity": 72})
-    house.now += house.hub.s.mold_hold_seconds + 1
-    loop.run_until_complete(house.hub.tick())
+    for _ in range(5):
+        house.message("home/env/bathroom", {"temp_c": 25, "humidity": 72})
+        house.now += house.hub.s.mold_hold_seconds / 4
     spoken.add(house.say("is there a mold risk").text)
     house.message("home/sensor/fire", {"flame": True})
     house.now += 60

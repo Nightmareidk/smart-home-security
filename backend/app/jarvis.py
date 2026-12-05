@@ -394,7 +394,7 @@ def _answer(hub: Hub, intent: Intent) -> str | None:
         case "ask_env":
             return answers.environment(tools.get_environment_status(), about)
         case "ask_mold":
-            return answers.mold(tools.get_environment_status())
+            return answers.mold(tools.get_environment_status(), tools.get_open_alerts())
         case "ask_plants":
             return answers.plants(tools.get_plant_status())
         case "ask_device":

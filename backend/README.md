@@ -38,6 +38,8 @@ The server on the laptop (Python, FastAPI). It:
 - Jarvis never gives an old reading as the current one, and never says that the house is safe. An old danger is still
   a danger. Missing readings are never replaced with 0 or "no flame".
 - Old readings of a plant that has stopped reporting cannot raise new dry plant alerts.
+- The temperature, humidity and air quality are checked, timed and saved separately. Old or missing readings cannot
+  raise or end a mold warning (see `docs/HOUSE_TOOLS.md`).
 - The pump always gets a time limit (10 s by default, 60 s at most).
 - Messages with impossible values, bad JSON or too large a size are ignored.
 - API docs are switched off unless `HOME_ENV=dev`. Outside dev, the server will not start with the default token.

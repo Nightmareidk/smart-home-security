@@ -106,6 +106,63 @@ def test_with_no_reading_and_no_connection_both_are_said(loop):
     assert reply == "I have not received a temperature reading yet. The server is not connected to the MQTT broker."
 
 
+HUMIDITY_OLD = "The last recorded humidity was 52%, but this reading is outdated. It was received 3 minutes ago."
+
+
+def test_each_climate_sensor_is_described_on_its_own(house):
+    house.message(ENV, {"temp_c": 24, "humidity": 52})
+    house.now += 180
+    house.message(ENV, {"temp_c": 25.3})
+    house.now += 2
+    fresh = "The temperature is 25.3°C. It was last updated 2 seconds ago."
+    assert house.say("What is the temperature?").text == fresh
+    assert house.say("What is the humidity?").text == HUMIDITY_OLD
+    assert house.say("How is the room environment?").text == (
+        f"{fresh} {HUMIDITY_OLD} I cannot fully assess the room environment without a current humidity reading."
+    )
+    reply = house.say("is everything okay").text
+    assert f"{fresh} {HUMIDITY_OLD} I cannot check the mold risk now." in reply
+
+
+def test_the_other_way_round_and_with_nothing_current(house):
+    house.message(ENV, {"humidity": 52})
+    assert house.say("What is the temperature?").text == "I have not received a temperature reading yet."
+    assert house.say("How is the room environment?").text == (
+        "I have not received a temperature reading yet. The humidity is 52%. It was last updated just now. "
+        "I cannot fully assess the room environment without a current temperature reading."
+    )
+    house.message(ENV, {"temp_c": 24})
+    house.now += 61
+    house.message(ENV, {"humidity": 53})
+    assert house.say("How is the room environment?").text.startswith("The last recorded temperature was 24.0°C, but this reading is outdated.")
+    house.now += 61
+    assert house.say("How is the room environment?").text.endswith(
+        "I cannot assess the room environment without current temperature and humidity readings."
+    )
+
+
+def test_an_invalid_humidity_does_not_hide_the_temperature(house):
+    house.message(ENV, {"temp_c": 24, "humidity": 52, "iaq": 80})
+    house.now += 5
+    house.message(ENV, {"temp_c": 25.3, "humidity": "wet", "iaq": 81})
+    assert house.say("what is the temperature").text == "The temperature is 25.3°C. It was last updated just now."
+    assert house.say("what is the air quality").text == "The air quality is 81 out of 100. It was last updated just now."
+    reply = house.say("how is the room environment").text
+    assert "The newest humidity reading was not valid." in reply
+    assert reply.endswith("I cannot fully assess the room environment without a current humidity reading.")
+
+
+def test_not_every_sensor_is_fresh_if_only_the_temperature_is(full):
+    full.now += 61
+    full.message(ENV, {"temp_c": 25})
+    full.message(FIRE, {"flame": False, "gas_level": 8})
+    full.message(SOIL, {"plants": [{"id": 1, "moisture_pct": 40}]})
+    reply = full.say("why are there no new readings").text
+    assert "every sensor" not in reply and "The humidity readings are outdated." in reply, reply
+    full.message(ENV, {"humidity": 50})
+    assert full.say("why are there no new readings").text.startswith("I am receiving new readings from every sensor.")
+
+
 # ---- devices and the door ------------------------------------------------------------------------------------
 
 
@@ -351,7 +408,7 @@ def test_a_connected_broker_does_not_mean_connected_boards(house):
         reply = house.say(question).text
         assert "connected to the MQTT broker" in reply
         assert "I have no status from the plant, door and camera boards." in reply
-        assert "I have not received any climate, soil, flame or gas readings." in reply
+        assert "I have not received any temperature, humidity, soil, flame or gas readings." in reply
 
 
 def test_board_answers_say_what_online_means(full):
@@ -374,7 +431,7 @@ def test_when_the_sensors_last_reported(full):
     full.message(FIRE, {"flame": False, "gas_level": 8})
     full.now += 5
     reply = full.say("When did the sensors last report?").text
-    assert "The climate and soil readings were last updated 15 seconds ago." in reply
+    assert "The temperature, humidity and soil readings were last updated 15 seconds ago." in reply
     assert "The flame and gas readings were last updated 5 seconds ago." in reply
 
 
@@ -424,11 +481,83 @@ def test_mold_risk_is_not_confirmed_by_old_readings(house):
 
 
 def test_a_mold_risk_from_old_readings_is_still_mentioned(house):
-    house.message(ENV, {"temp_c": 25, "humidity": 80})
-    house.now += 121
-    house.loop.run_until_complete(house.hub.tick())
+    damp_for_two_minutes(house)
+    assert house.say("is there a mold risk").text == (
+        "Yes, there is a mold risk. The temperature is 25.0°C and the humidity is 80%. They were last updated just now. "
+        "Turn on the fan or open a window."
+    )
+    house.now += 61
+    house.tick()
     reply = house.say("is there a mold risk").text
-    assert reply.startswith("I cannot confirm the mold risk right now.") and "The last readings showed a mold risk." in reply
+    assert reply.startswith("I cannot confirm the mold risk right now.") and "outdated" in reply
+    assert reply.endswith("There is 1 open mold warning. I cannot tell if the risk has ended.")
+    for alert in house.db.alerts(10):
+        house.db.ack_alert(alert["id"])  # someone has seen it, which does not end the risk
+    assert house.say("is there a mold risk").text.endswith("There was a mold warning earlier. I cannot tell if the risk has ended.")
+    assert "There was a mold warning earlier. I cannot tell if the risk has ended." in house.say("is everything okay").text
+
+
+def damp_for_two_minutes(house):
+    for _ in range(3):
+        house.message(ENV, {"temp_c": 25, "humidity": 80})
+        house.now += 40
+    house.message(ENV, {"temp_c": 25, "humidity": 80})
+
+
+@pytest.mark.parametrize("known", ["temp_c", "humidity"])
+def test_one_current_reading_is_not_enough_for_mold(house, known):
+    house.message(ENV, {"temp_c": 10, "humidity": 10})
+    house.now += 61
+    house.message(ENV, {known: 10})
+    reply = house.say("is there a mold risk").text
+    assert reply.startswith("I cannot confirm the mold risk right now.") and "outdated" in reply
+    assert "No mold risk" not in reply and "warning" not in reply
+
+
+def test_after_a_gap_the_warning_is_kept_but_the_time_starts_again(house):
+    damp_for_two_minutes(house)
+    house.now += 300
+    house.message(ENV, {"temp_c": 25, "humidity": 81})
+    start = "The air is damp and warm, and an earlier mold warning has not ended."
+    assert house.say("is there a mold risk").text == (
+        f"{start} Some readings were missing, so I started measuring the time again. "
+        "The temperature is 25.0°C and the humidity is 81%. They were last updated just now. Turn on the fan or open a window."
+    )
+    summary = house.say("is everything okay").text
+    assert start in summary and "There is a mold risk" not in summary
+    damp_for_two_minutes(house)
+    assert house.say("is there a mold risk").text.startswith("Yes, there is a mold risk.")
+    assert "There is a mold risk." in house.say("is everything okay").text
+
+
+def test_mold_after_reconnecting_needs_new_readings(house):
+    house.message(ENV, {"temp_c": 25, "humidity": 60})
+    house.hub.mqtt_down()
+    house.hub.mqtt_up()
+    assert house.say("is there a mold risk").text == (
+        "I cannot confirm the mold risk right now. The temperature is 25.0°C and the humidity is 60%. They were last updated just now. "
+        "The server has reconnected to the MQTT broker, so I need a new reading of both."
+    )
+
+
+def test_an_open_warning_from_before_a_restart_is_mentioned(house):
+    house.db.add_alert(house.now, "mold_risk", "warning", "Mold risk", {})
+    # None of these is a mold warning.
+    house.db.add_alert(house.now, "mold_risk", "info", "Humidity and temperature are back to safe levels.", {})
+    add_alerts(house, 3)
+    add_alerts(house, 1, "critical", "fire")
+    reply = house.say("is there a mold risk").text
+    assert reply.endswith("There is 1 open mold warning. I cannot tell if the risk has ended.")
+    house.message(ENV, {"temp_c": 25, "humidity": 80})
+    assert house.say("is there a mold risk").text == (
+        "Conditions are building, but they have not lasted long enough for a new mold warning. There is 1 open mold warning. "
+        "The temperature is 25.0°C and the humidity is 80%. They were last updated just now."
+    )
+    house.message(ENV, {"temp_c": 25, "humidity": 50})
+    house.db.add_alert(house.now, "mold_risk", "warning", "Mold risk", {})
+    assert house.say("is there a mold risk").text == (
+        "No mold risk right now. The humidity is 50%. It was last updated just now. There are 2 open mold warnings from earlier."
+    )
 
 
 # ---- alerts ----------------------------------------------------------------------------------------------------------

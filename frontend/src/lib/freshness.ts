@@ -79,6 +79,39 @@ export function readingNote({ value, status, problem, age, current }: ReadingVie
   return warning(age === null ? `${known} · Time unknown` : known);
 }
 
+/** One note for readings that are all live, or null. It has the age of the oldest, so none of them looks newer than it is. */
+export function liveNote(views: ReadingView[]): Note | null {
+  if (views.length === 0 || !views.every((view) => view.current)) return null;
+  return readingNote(views.reduce((a, b) => ((b.age ?? 0) > (a.age ?? 0) ? b : a)));
+}
+
+// ---- mold ----------------------------------------------------------------------------------------------------------
+
+export interface MoldView {
+  /** "none" only means that both readings are current and there is no warning. */
+  level: 'risk' | 'last_risk' | 'unknown' | 'none';
+  title: string | null;
+  text: string;
+}
+
+/** Missing readings never end a warning, and not being able to check is not the same as no risk. */
+export function viewMold({ readings, mold }: LiveStatus['environment'], elapsed: number, connected: boolean): MoldView {
+  const missing = (['temperature', 'humidity'] as const).filter((name) => !viewReading(readings[name], elapsed, connected).current);
+  if (mold.last_known === 'risk') {
+    if (missing.length === 0 && mold.status === 'risk') {
+      const again = mold.measured_seconds !== undefined && mold.needed_seconds !== undefined && mold.measured_seconds < mold.needed_seconds;
+      const what = again
+        ? 'The air is damp and warm, and an earlier mold warning has not ended. Some readings were missing, so the time is being measured again.'
+        : 'The air has been damp and warm for a while.';
+      return { level: 'risk', title: 'Mold risk', text: `${what} Switch on the fan or open a window.` };
+    }
+    const why = ['new readings are needed first', `there is no current ${missing[0]} reading`, 'there are no current temperature and humidity readings'][missing.length];
+    return { level: 'last_risk', title: 'Last known mold risk', text: `There was a mold warning, but ${why}. The app cannot tell if the risk has ended.` };
+  }
+  if (missing.length === 0 && ['building', 'low'].includes(mold.status)) return { level: 'none', title: null, text: '' };
+  return { level: 'unknown', title: null, text: 'Mold risk cannot be checked now.' };
+}
+
 // ---- fire and gas ------------------------------------------------------------------------------------------------
 
 export interface SafetyView {

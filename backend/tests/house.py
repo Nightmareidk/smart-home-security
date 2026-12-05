@@ -18,6 +18,8 @@ class House:
         self.db = Database(":memory:")
         self.db.set_setting("armed", "1" if armed else "0")
         self.hub = Hub(Settings(_env_file=None, **{"mold_hold_seconds": 120, **settings}), self.db, self._publish, clock=lambda: self.now)
+        self.clock_changed = 0.0
+        self.hub.steady = lambda: self.now - self.clock_changed
         if connected:
             self.hub.mqtt_up()
             self.published.clear()  # connecting tells the boards if security is armed
@@ -44,6 +46,15 @@ class House:
     def message(self, topic, data, **how):
         """A message from a board. With retained=True it is an old one that the broker had stored."""
         self.loop.run_until_complete(self.hub.handle_message(topic, json.dumps(data).encode(), **how))
+
+    def tick(self):
+        """What the server does every second."""
+        self.loop.run_until_complete(self.hub.tick())
+
+    def change_clock(self, seconds):
+        """Someone changes the computer's clock. No time really passes, so the steady clock does not move."""
+        self.now += seconds
+        self.clock_changed += seconds
 
     def with_readings(self):
         self.message("home/env/bathroom", {"temp_c": 24.3, "humidity": 58})

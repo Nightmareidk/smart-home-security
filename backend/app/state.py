@@ -3,6 +3,9 @@ from typing import Any
 
 from .models import ACTUATORS
 
+# The climate sensors, with the lowest and highest value each one can have.
+CLIMATE = {"temp_c": (-40, 85), "humidity": (0, 100), "iaq": (0, 100), "pressure_hpa": (300, 1100)}
+
 
 def _num(value: Any, low: float, high: float) -> float | None:
     """Return the value as a number if it is a real number inside the range, else None."""
@@ -43,7 +46,8 @@ class MqttLink:
 class HomeState:
     """What the house looks like right now. Only the newest values are kept here."""
 
-    env: dict = field(default_factory=dict)
+    env: dict = field(default_factory=dict)  # the last known value of each climate sensor. "ts" is when any of them arrived
+    env_fresh: dict[str, float] = field(default_factory=dict)  # only the valid readings in the latest climate message
     soil: dict[int, float] = field(default_factory=dict)
     soil_fresh: dict[int, float] = field(default_factory=dict)  # only the valid readings in the latest soil message
     fire: dict = field(default_factory=dict)  # the last known value of each sensor: one that never reported is not here
@@ -54,8 +58,9 @@ class HomeState:
     nodes: dict[str, bool] = field(default_factory=dict)
     people: dict[str, float] = field(default_factory=dict)  # name -> last seen time
     last_camera: dict | None = None
-    mold_since: float | None = None
-    mold_risk: bool = False
+    mold_since: float | None = None  # when the air was first measured as damp and warm, with no gap since (Hub.steady)
+    mold_seconds: float = 0.0  # how long it has been measured like that
+    mold_risk: bool = False  # there was a warning, and no reading has shown that the risk is over
     updated_at: float = 0.0
 
     # Facts about the values above, for house_tools.py. They use the same names as the saved readings ("temp_c",
@@ -87,25 +92,27 @@ class HomeState:
     # mistake, it is only used while there is nothing newer, and it never replaces a reading that arrived live.
 
     def apply_env(self, data: dict, now: float, retained: bool = False) -> bool:
-        if retained and self.env:
-            return True
-        values = {
-            "temp_c": _num(data.get("temp_c"), -40, 85),
-            "humidity": _num(data.get("humidity"), 0, 100),
-            "iaq": _num(data.get("iaq"), 0, 100),
-            "pressure_hpa": _num(data.get("pressure_hpa"), 300, 1100),
-        }
-        for key, value in values.items():
-            self._check(key, data.get(key), value)
-        if values["temp_c"] is None or values["humidity"] is None:
-            return False
-        self.env = {key: value for key, value in values.items() if value is not None}
-        for key in self.env:
-            self._reported(key, now, retained)
-        if not retained:
+        """Each sensor is separate. One that is left out or not valid keeps its last value and time."""
+        self.env_fresh = {}
+        accepted = False
+        for key, limits in CLIMATE.items():
+            if retained and (key in self.env or key in self.invalid):
+                continue
+            value = _num(data.get(key), *limits)
+            if value is not None:
+                self.env[key] = value
+                self._reported(key, now, retained)
+                if not retained:
+                    self.env_fresh[key] = value
+                accepted = True
+            elif data.get(key) is not None:
+                # It stays invalid until it sends a valid value. Leaving it out of the next message proves nothing.
+                self.invalid.add(key)
+        if self.env_fresh:
             self.env["ts"] = now
-        self.updated_at = now
-        return True
+        if accepted:
+            self.updated_at = now
+        return accepted
 
     def apply_soil(self, data: dict, now: float, retained: bool = False) -> bool:
         self.soil_fresh = {}
@@ -207,7 +214,7 @@ class HomeState:
             "people": self.present_people(now, present_timeout),
             "mold": {
                 "risk": self.mold_risk,
-                "building_seconds": round(now - self.mold_since, 1) if self.mold_since else 0,
+                "building_seconds": round(self.mold_seconds, 1),
             },
             "last_camera": self.last_camera,
             "ts": now,

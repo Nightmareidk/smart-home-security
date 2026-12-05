@@ -18,6 +18,7 @@ log = logging.getLogger("home.hub")
 MAX_PAYLOAD_BYTES = 4096
 ACCESS_METHODS = {"fingerprint", "keypad", "face", "app"}
 CAMERA_TYPES = {"person", "movement", "fire", "smoke", "face"}
+SAVED_CLIMATE = ("temp_c", "humidity", "iaq")  # air pressure is not saved
 PUMP_MAX_SECONDS = 60.0
 PUMP_DEFAULT_SECONDS = 10.0
 DOOR_UNLOCK_DEFAULT_SECONDS = 5.0
@@ -51,6 +52,7 @@ class Hub:
         self.db = db
         self.publish = publish
         self.now = clock
+        self.steady = time.monotonic  # only for lengths of time: nobody can change this clock
         self.state = HomeState()
         self.rules = RuleEngine(settings, self.state)
         # Only what the tools need to read. They are not given the Hub or the database, which could change something.
@@ -131,14 +133,14 @@ class Hub:
             return
         match parts[1:]:
             case ["env", "bathroom"]:
+                self._check_mold()  # first, because a new reading would hide a gap before it
                 accepted = self.state.apply_env(data, now, retained)
-                if accepted and not retained:  # an old reading is not new history, and cannot start a mold risk
-                    env = self.state.env
-                    self._store("temp_c", env["temp_c"], now)
-                    self._store("humidity", env["humidity"], now)
-                    if "iaq" in env:
-                        self._store("iaq", env["iaq"], now)
-                    alerts = self.rules.on_env(now)
+                # Not state.env: that also holds the last values of sensors that were left out or not valid.
+                # There is nothing in env_fresh if the message was retained.
+                for metric, value in self.state.env_fresh.items():
+                    if metric in SAVED_CLIMATE:
+                        self._store(metric, value, now)
+                alerts = self.rules.on_env(self._damp_and_warm(), self.steady())
             case ["plant", "soil"]:
                 accepted = self.state.apply_soil(data, now, retained)
                 if accepted:
@@ -173,6 +175,7 @@ class Hub:
             case ["node", name, "status"]:
                 accepted = self.state.apply_node(name, data, now, retained)
                 if accepted:
+                    self._check_mold()  # the board could be online again before the next tick
                     alerts = self.rules.on_node(name, self.state.nodes[name], now)
             case _:
                 return
@@ -200,6 +203,12 @@ class Hub:
             self._last_stored[metric] = now
             self.db.add_reading(metric, value, now)
 
+    def _damp_and_warm(self) -> bool | None:
+        return self.tools.get_environment_status()["mold"]["damp_and_warm"]
+
+    def _check_mold(self) -> None:
+        self.rules.check_mold(self._damp_and_warm(), self.steady())
+
     # ---- alerts ------------------------------------------------------------
 
     async def _publish_alerts(self, alerts: list[Alert]) -> None:
@@ -213,11 +222,9 @@ class Hub:
             await self.broadcast({"type": "alert", "data": {**payload, "data": a.data, "acknowledged": False}})
 
     async def tick(self) -> None:
-        alerts = self.rules.tick(self.now())
-        if alerts:
-            await self._publish_alerts(alerts)
+        self._check_mold()
         # Without a message from the house, the app would not hear that the broker was lost.
-        if alerts or self.state.mqtt != self._mqtt_sent or time.monotonic() - self._state_sent_at >= HEARTBEAT_SECONDS:
+        if self.state.mqtt != self._mqtt_sent or time.monotonic() - self._state_sent_at >= HEARTBEAT_SECONDS:
             await self.broadcast_state()
 
     async def run_ticker(self) -> None:

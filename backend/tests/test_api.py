@@ -49,10 +49,13 @@ def test_bad_messages_are_ignored(client):
     send(client, "home/env/bathroom", {"temp_c": 24.5, "humidity": 900})
     client.portal.call(client.hub.handle_message, "home/env/bathroom", b"not json")
     client.portal.call(client.hub.handle_message, "home/env/bathroom", b"[1,2]")
-    assert client.get("/api/state", headers=AUTH).json()["env"] == {}
+    env = client.get("/api/state", headers=AUTH).json()["env"]
+    assert env.pop("ts") and env == {"temp_c": 24.5}  # each reading is checked separately, so only the humidity is ignored
+    assert client.get("/api/readings/humidity", headers=AUTH).json() == []
 
 
 def test_mold_alert_reaches_the_alert_list_and_jarvis(client):
+    client.hub.mqtt_up()  # there is no broker in these tests, and readings do not count while it is disconnected
     send(client, "home/env/bathroom", {"temp_c": 26, "humidity": 85})
     send(client, "home/env/bathroom", {"temp_c": 26, "humidity": 86})
     alerts = client.get("/api/alerts", headers=AUTH).json()

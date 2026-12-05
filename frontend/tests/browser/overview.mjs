@@ -1,5 +1,5 @@
 // The checks for Overview mode and for choosing a time on a chart. Run by analytics.mjs, which shares its helpers.
-import { sleep, url } from './harness.mjs';
+import { BACKEND, runPython, sleep, url } from './harness.mjs';
 
 // Things the readings alone cannot prove, so the app must never say them.
 const UNPROVEN = /mou?ld|damp|watered|watering|thirsty|needs water|too dry|excellent|healthy|unhealthy|dangerous|poor\b|unsafe/i;
@@ -670,15 +670,38 @@ export async function overviewChecks(ctx) {
   });
 
   await check('96 on a phone, Overview needs less scrolling than Detailed and than the first design', async () => {
+    // A sentence with two dates can need one more line, so the height depends on the time of day. This always uses the
+    // minute and time zone in which the first design was measured. The answer comes from the real analytics code and the
+    // usual fake readings (seed_history.py): only "now" is fixed.
+    const [end, zone] = [Date.parse('2026-11-29T20:21:00Z') / 1000, 'Europe/Istanbul'];
+    const code = `import json, sys
+from pathlib import Path
+backend, end = Path(sys.argv[1]), float(sys.argv[2])
+sys.path[:0] = [str(backend), str(backend / 'tools')]
+from app import analytics
+from app.db import Database
+from seed_history import readings
+db = Database(':memory:')
+rows = (row for row in readings(end, 8, 2, 10, True) if row[0] >= end - 90000)
+db._conn.executemany('INSERT INTO readings (ts, metric, value) VALUES (?, ?, ?)', rows)
+print(json.dumps(analytics.build(db, '24h', end)))`;
+    const body = JSON.parse(runPython(['-c', code, BACKEND, String(end)]));
+    assert(body.series.length === 5 && body.series.every((s) => s.points.length > 80), 'this compares pages with five sensors');
+    page.handler = () => ({ status: 200, body });
     const height = async (mode) => {
       await openAnalytics('demo', { mode });
-      const body = await waitForAnswer('24h');
-      assert(body.series.length === 5, 'this compares pages with five sensors');
+      await page.untilText(when(end, zone));
+      await page.until(`document.querySelectorAll('[role="img"] svg').length === 5`, 5000, '5 charts');
       return page.eval(`Math.max(...[...document.querySelectorAll('#root *')].filter((e) => e.checkVisibility() && !e.closest('[aria-hidden="true"], [inert]')).map((e) => e.scrollHeight))`);
     };
-    const [overview, detailed] = [await height('Overview'), await height('Detailed')];
-    console.log(`      at 390 px wide: Overview ${overview} px, Detailed ${detailed} px, first design (Stage 1.4) 2259 px`);
-    assert(overview < 2259 * 0.9 && overview < detailed, `Overview is ${overview} px`);
+    try {
+      await page.timeZone(zone);
+      const [overview, detailed] = [await height('Overview'), await height('Detailed')];
+      console.log(`      at 390 px wide: Overview ${overview} px, Detailed ${detailed} px, first design (Stage 1.4) 2259 px`);
+      assert(overview < 2259 * 0.9 && overview < detailed, `Overview is ${overview} px`);
+    } finally {
+      await page.timeZone('');
+    }
   });
 
   // ---- pictures ------------------------------------------------------------------------------------------------------

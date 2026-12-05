@@ -1033,7 +1033,7 @@ try {
   });
   await androidCheck();
   // Last, because these stop the simulator and restart the broker and the demo server.
-  if (!only || process.env.ONLY.includes('S')) await safetyChecks({ page, check, assert, flat });
+  if (!only || /[SC]/.test(process.env.ONLY)) await safetyChecks({ page, check, assert, flat, openAnalytics, waitForAnswer, compareChart, compareStats });
   const problems = [...new Set(page.problems)];
   console.log(problems.length ? `Browser warnings and errors:\n   ${problems.join('\n   ')}` : 'No browser warnings or errors.');
   await page.send('Browser.close').catch(() => {});

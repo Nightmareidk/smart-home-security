@@ -84,14 +84,15 @@ def test_a_missing_reading_is_none_and_a_zero_is_zero(house):
 def test_invalid_readings_are_marked_and_never_used(house, bad):
     house.message(ENV, {"temp_c": bad, "humidity": 52})
     assert (environment(house)["temperature"]["value"], environment(house)["temperature"]["status"]) == (None, "invalid")
-    assert environment(house)["humidity"]["status"] == "missing"  # the two are only accepted together
+    assert (environment(house)["humidity"]["value"], environment(house)["humidity"]["status"]) == (52, "fresh")  # its own reading
     house.message(ENV, {"temp_c": 24.1, "humidity": 52})
     assert environment(house)["temperature"]["status"] == "fresh"
     house.now += 10
     house.message(ENV, {"temp_c": bad, "humidity": 60})
     temperature = environment(house)["temperature"]
     assert (temperature["value"], temperature["status"], temperature["age_seconds"]) == (24.1, "invalid", 10.0)
-    assert (environment(house)["humidity"]["value"], environment(house)["humidity"]["status"]) == (52, "fresh")
+    humidity = environment(house)["humidity"]
+    assert (humidity["value"], humidity["status"], humidity["age_seconds"]) == (60, "fresh", 0.0)
     house.message(ENV, {"temp_c": 25, "humidity": 60})
     assert (environment(house)["temperature"]["value"], environment(house)["temperature"]["status"]) == (25, "fresh")
 
@@ -101,7 +102,12 @@ def test_optional_readings_can_be_invalid_or_left_out(house):
     house.message(ENV, {"temp_c": 24, "humidity": 50, "iaq": 101})
     assert (environment(house)["air_quality"]["status"], environment(house)["temperature"]["status"]) == ("invalid", "fresh")
     house.message(ENV, {"temp_c": 24, "humidity": 50, "iaq": None})
-    assert (environment(house)["air_quality"]["value"], environment(house)["air_quality"]["status"]) == (None, "missing")
+    assert (environment(house)["air_quality"]["value"], environment(house)["air_quality"]["status"]) == (80, "invalid")
+    house.message(ENV, {"temp_c": 24, "humidity": 50, "iaq": 81})
+    house.now += 5
+    house.message(ENV, {"temp_c": 24, "humidity": 50, "iaq": None})
+    air = environment(house)["air_quality"]
+    assert (air["value"], air["status"], air["age_seconds"]) == (81, "fresh", 5.0)  # kept, and it gets older
 
 
 def test_a_stored_message_has_an_unknown_time_until_a_new_one_arrives(house):
@@ -335,8 +341,15 @@ def test_mold_status_needs_current_readings(house):
     assert mold() == ("building", "building")
     house.now += 61
     assert mold() == ("unknown", "building")
-    house.now += 60
-    house.loop.run_until_complete(house.hub.tick())
+    house.tick()
+    for _ in range(3):
+        house.message(ENV, {"temp_c": 25, "humidity": 70})
+        assert mold() == ("building", "building")
+        house.now += 40
+    house.message(ENV, {"temp_c": 25, "humidity": 70})
+    assert mold() == ("risk", "risk")
+    house.now += 61
+    house.tick()
     assert mold() == ("unknown", "risk")
     house.message(ENV, {"temp_c": 25, "humidity": 70})
     assert mold() == ("risk", "risk")
@@ -464,7 +477,7 @@ def test_connections_are_unknown_until_something_is_known(loop):
     assert status["server"] == {"status": "reachable"}
     assert status["mqtt"] == {"status": "disconnected", "since": None, "age_seconds": None}
     assert [(b["board"], b["status"]) for b in status["boards"]] == [("plant", "unknown"), ("door", "unknown"), ("cam", "unknown")]
-    assert [(s["source"], s["status"]) for s in status["sensors"]] == [(n, "missing") for n in ("climate", "soil", "flame", "gas")]
+    assert [(s["source"], s["status"]) for s in status["sensors"]] == [(n, "missing") for n in ("temperature", "humidity", "soil", "flame", "gas")]
 
 
 def test_board_status_is_what_the_broker_last_said(house):
@@ -487,12 +500,15 @@ def test_the_last_data_from_a_board_is_separate_from_its_status(house):
     house.message(ENV, {"temp_c": 24, "humidity": 50})
     house.message("home/actuator/fan/state", {"on": True})
     house.now += 30
+    house.message(ENV, {"humidity": 51})
     house.message(FIRE, {"gas_level": 5})
     house.now += 5
     assert (board(house)["status"], board(house)["last_data_age_seconds"]) == ("unknown", 5.0)
     assert (board(house, "cam")["last_data"], board(house, "cam")["last_data_age_seconds"]) == (None, None)
     sensors = {s["source"]: (s["status"], s["age_seconds"]) for s in house.hub.tools.get_connectivity_status()["sensors"]}
-    assert sensors == {"climate": ("fresh", 35.0), "soil": ("missing", None), "flame": ("missing", None), "gas": ("fresh", 5.0)}
+    assert sensors == {
+        "temperature": ("fresh", 35.0), "humidity": ("fresh", 5.0), "soil": ("missing", None), "flame": ("missing", None), "gas": ("fresh", 5.0),
+    }
 
 
 def test_the_mqtt_time_is_when_the_connection_changed(house):

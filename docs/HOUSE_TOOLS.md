@@ -61,8 +61,8 @@ Sensors should send a reading every 2 to 10 seconds (`docs/CONTRACT.md`), so an 
 |---|---|
 | `fresh` | Not older than the limit. This is the only status that counts as current |
 | `stale` | Older than the limit |
-| `missing` | Never received, or left out of the newest message (only air quality and air pressure) |
-| `invalid` | The newest one had a value that cannot be right. `value` is the last valid one, if there is one |
+| `missing` | Never received. If a sensor is left out of a message, its last value just gets older |
+| `invalid` | The newest value cannot be right. `value` is the last valid one, if there is one |
 | `unknown_time` | The broker had stored the message, or the clock was set back, so nobody knows how old it is |
 | `disconnected` | The server has lost the broker, or the board is offline. `problem` says which |
 
@@ -75,6 +75,67 @@ HOME_READING_FRESH_SECONDS_BY_SOURCE={"soil": 600}
 ```
 
 The sources are `environment`, `soil` and `fire`.
+
+The limit is not how often a board sends readings. A board that sends one every 10 seconds can miss several before its
+reading is outdated.
+
+## Each climate sensor is separate
+
+One message can have the temperature, humidity, air quality and air pressure, or only some of them. A board leaves out
+a sensor that it cannot read (`docs/CONTRACT.md`), so this did not need a change to the contract. **Each one is checked,
+timed and saved on its own**:
+
+| The message | Temperature | Humidity |
+|---|---|---|
+| `{"temp_c": 24.1, "humidity": 52}` | New value and time | New value and time |
+| `{"temp_c": 25.3}` or `{"temp_c": 25.3, "humidity": null}` | New value and time | Keeps its last value, which gets older |
+| `{"temp_c": 25.3, "humidity": 900}` | New value and time | `invalid`, and keeps its last valid value and time |
+| `{"humidity": 65}`, and no temperature has ever arrived | `missing`, never 0 | New value and time |
+| A stored (retained) message | Only used if this sensor has sent nothing. Its time is unknown | The same |
+
+- **An invalid sensor stays `invalid` until it sends a valid value.** If it is only left out of the next message, its
+  older value does not look fresh again.
+- The allowed values have not changed: -40 to 85 °C, 0 to 100% humidity, 0 to 100 air quality and 300 to 1100 hPa. A
+  real 0 is a reading, except for air pressure.
+- `env.ts` in the app's data is when **any** climate reading last arrived. Do not use it as the age of one sensor. Use
+  `live.environment.readings`, which has the age of each one.
+
+**What is saved:** only valid readings that arrived live in that message. A last known, missing, invalid or stored value
+is never saved again. Temperature, humidity and air quality each have their own timer (one reading every 10 seconds at
+most), so one never holds up another. Air pressure is not saved, as before. If the humidity stops, its Analytics chart
+has a gap while the temperature chart continues, and the statistics only use saved readings. The database already had
+one row for each reading, so its layout did not need to change.
+
+## Mold risk
+
+The limits have not changed: at least 70% humidity, and 20 to 30 °C, for 120 seconds (`HOME_MOLD_HOLD_SECONDS`).
+`docs/ARCHITECTURE.md` calls them a draft, and 120 seconds is for demos. **The biology team still has to confirm them.**
+The timer is in `backend/app/rules.py`. It uses the statuses from `HouseTools`, so a warning and an answer cannot
+disagree about the air.
+
+**Only time between real readings counts.** The time starts when both readings are known to be damp and warm. It goes up
+to the older of the two newest readings, because after that only one of them has been measured again.
+
+| What happens | The timer | A warning |
+|---|---|---|
+| New readings are damp and warm | Counts | Raised after 120 seconds, and only once |
+| A reading becomes outdated, or its newest value is invalid | Starts again | Stays. The risk is `unknown` |
+| The server loses the broker, or the sensor board goes offline | Starts again, and after the server reconnects it needs a new reading of both | Stays. The risk is `unknown` |
+| Other messages arrive, or none do | Cannot continue it | Cannot raise or end one |
+| Both readings are fresh, and the air is not damp and warm | Stops | Ends: "Humidity and temperature are back to safe levels." |
+| The server restarts | Starts again | The saved alert stays open, but the server forgets that the risk was active |
+
+- **Only a new reading can raise a warning.** The check every second can only stop the timer. The timer is also checked
+  before each climate message, so a gap is noticed even if the computer was asleep.
+- **Missing information is not good news.** It never ends a warning, and one good reading cannot show that both are
+  good. Pressing **Got it** does not end a risk either.
+- **After a gap, a warning that has not ended is not raised again.** The app and JARVIS say that the air is damp and
+  warm, and that the time is being measured again. They do not say that it was damp during the gap.
+- **The clock:** the length of time is measured with a clock that nobody can change. Changing the computer's clock can
+  make the time start again, which can delay a warning. It can never cause one.
+- `mold` has `status` (now, or `unknown`), `last_known`, `damp_and_warm`, `measured_seconds` and `needed_seconds`.
+- JARVIS also says how many mold warnings are open, including ones from before a restart.
+- This is about conditions that mold likes. **Only the lab test can show if there is mold.**
 
 ## When a device or door state is current
 
@@ -170,6 +231,10 @@ limit is always the server's: it is not written in the app (`frontend/src/lib/fr
 - **Connected** is only about the connection, so it is blue. Green is only used for a confirmed state, such as a door
   that is reported as locked.
 - If the server is too old to send `live`, nothing is shown as live.
+- The temperature, humidity and air quality share one label while they are all live, with the age of the oldest one.
+  Otherwise, a reading that is different gets its own label.
+- If either reading is not current, Home says **Mold risk cannot be checked now**, or **Last known mold risk** if there
+  was a warning. If it says neither, and there is no mold card, both readings are current and there is no warning.
 - `GET /api/alerts/critical` has every open critical alert and the full count, in pages. The ordinary list only has the
   newest alerts, so an old critical alert might not be in it. When someone presses **Got it**, every open app is told.
 
@@ -181,8 +246,7 @@ limit is always the server's: it is not written in the app (`frontend/src/lib/fr
   old reading of a plant that had stopped reporting.
 - **Fire:** only the values in the newest message can raise an alert. To be careful, a danger in a stored message also
   raises one if the server has no value from that sensor yet, for example after it restarts.
-- **Mold:** the mold timer can still raise an alert if readings stop arriving. An older test requires this, so it needs
-  a team decision. JARVIS does say when it cannot confirm the mold risk.
+- **Mold:** only new readings of both the temperature and the humidity can raise or end a warning (see Mold risk above).
 - **Boards:** if a board is offline, a new "board offline" alert can appear when the server restarts or reconnects.
 
 ## Known limits
@@ -193,8 +257,17 @@ limit is always the server's: it is not written in the app (`frontend/src/lib/fr
 - No document says for certain which board has the buzzer. `docs/ARCHITECTURE.md` and `hardware/PINS.md` say the door
   board, and the rules for silencing use that. The simulator sends it from the plant board. **The hardware team needs
   to confirm this.**
-- The temperature and humidity are only accepted together. If one is missing or invalid, the other in that message is
-  not used either.
+- **The flame and gas sensors can still look fresh after an invalid reading.** If the next message leaves that sensor out,
+  its older value counts as fresh again until it is too old. **This can allow the alarm to be silenced** when it should
+  still be refused. It should be fixed in Stage 2.2.3. The soil sensors have the same problem, but only if a plant is
+  sent without a value. The climate sensors do not have it any more.
+- Starting the mold time again after a gap, instead of pausing it, is a first choice. **The biology team has to confirm
+  it.** If readings are often missing for longer than the limit, or are often invalid, a real risk might never be
+  measured for long enough to raise a warning.
+- If the computer's clock is moved back, a reading can be shown as fresh for longer than it should. It cannot raise or
+  end a mold warning.
+- `get_connectivity_status` lists the temperature and the humidity, but not air quality, because a board does not have
+  to send it.
 - If a command asks for the state that a device already has, a real board might not report again. The command would
   then stay unconfirmed. **The hardware team needs to decide this** (the simulator always reports again).
 - JARVIS still looks for words to work out what a question is about, so unusual wording can get the wrong answer. **A

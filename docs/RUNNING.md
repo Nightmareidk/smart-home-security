@@ -47,7 +47,8 @@ In another terminal, make things happen:
 ```
 
 Add `--speed 5` to the first command to make everything happen five times faster.
-For a quick mold-risk demo set `HOME_MOLD_HOLD_SECONDS=10` in `backend/.env`.
+For a quick mold-risk demo set `HOME_MOLD_HOLD_SECONDS=10` in `backend/.env`. The simulator has to keep running, because
+only new readings can raise the warning.
 
 ## 4. Frontend (phone app)
 

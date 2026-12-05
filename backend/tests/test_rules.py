@@ -1,17 +1,28 @@
 from app.config import Settings
+from app.house_tools import HouseTools
 from app.rules import RuleEngine
-from app.state import HomeState
+from app.state import HomeState, MqttLink
 
 
 def make(**overrides):
     settings = Settings(mold_hold_seconds=100, **overrides)
-    state = HomeState()
+    state = HomeState(mqtt=MqttLink(connected=True))
     return state, RuleEngine(settings, state)
 
 
+def check_mold(state, engine, now):
+    """What the Hub does every second."""
+    tools = HouseTools(state, engine.s, dict, lambda: now)
+    damp_and_warm = tools.get_environment_status()["mold"]["damp_and_warm"]
+    engine.check_mold(damp_and_warm, now)
+    return damp_and_warm
+
+
 def feed_env(state, engine, temp, hum, now):
+    """What the Hub does with a climate message."""
+    check_mold(state, engine, now)
     assert state.apply_env({"temp_c": temp, "humidity": hum}, now)
-    return engine.on_env(now)
+    return engine.on_env(check_mold(state, engine, now), now)
 
 
 def test_mold_risk_only_after_the_hold_time():
@@ -31,6 +42,7 @@ def test_mold_timer_resets_when_air_gets_dry():
     feed_env(state, engine, 25, 80, 0)
     feed_env(state, engine, 25, 50, 60)  # dry again: timer resets
     assert feed_env(state, engine, 25, 80, 70) == []
+    assert feed_env(state, engine, 25, 80, 115) == []  # without this, the next one would be after a gap
     assert feed_env(state, engine, 25, 80, 160) == []  # only 90s since it restarted
     assert [a.type for a in feed_env(state, engine, 25, 80, 171)] == ["mold_risk"]
 
@@ -42,17 +54,25 @@ def test_mold_needs_warm_air_too():
     assert not state.mold_risk
 
 
-def test_mold_fires_from_the_timer_even_without_new_readings():
+def test_mold_never_fires_from_the_timer_without_new_readings():
     state, engine = make()
     feed_env(state, engine, 25, 80, 0)
-    assert engine.tick(50) == []
-    assert [a.type for a in engine.tick(101)] == ["mold_risk"]
+    assert check_mold(state, engine, 50) is True and state.mold_since == 0  # the reading is still fresh
+    assert check_mold(state, engine, 101) is None and state.mold_since is None and not state.mold_risk
+    assert feed_env(state, engine, 25, 80, 102) == []  # one reading after the gap does not prove what happened in it
+
+
+def test_mold_fires_while_new_readings_keep_arriving():
+    state, engine = make()
+    alerts = [feed_env(state, engine, 25, 80, now) for now in (0, 50, 101)]
+    assert [[a.type for a in found] for found in alerts] == [[], [], ["mold_risk"]]
 
 
 def test_mold_clear_message_when_it_ends():
     state, engine = make()
-    feed_env(state, engine, 25, 80, 0)
-    engine.tick(101)
+    for now in (0, 50, 101):
+        feed_env(state, engine, 25, 80, now)
+    assert state.mold_risk
     alerts = feed_env(state, engine, 25, 40, 150)
     assert [a.severity for a in alerts] == ["info"]
     assert not state.mold_risk
@@ -141,10 +161,14 @@ def test_offline_board_alert():
 
 def test_state_rejects_nonsense_readings():
     state = HomeState()
-    assert not state.apply_env({"temp_c": 24, "humidity": 140}, 0)
-    assert not state.apply_env({"temp_c": "hot", "humidity": 50}, 0)
-    assert not state.apply_env({"temp_c": float("nan"), "humidity": 50}, 0)
-    assert not state.apply_env({"temp_c": True, "humidity": 50}, 0)
+    for bad in ({"humidity": 140}, {"temp_c": "hot"}, {"temp_c": float("nan")}, {"temp_c": True}):
+        assert not state.apply_env(bad, 0)
+    assert state.env == {}
+    # A valid value beside a bad one is used, but the bad one never is.
+    assert state.apply_env({"temp_c": 24, "humidity": 140}, 0) and state.env == {"temp_c": 24, "ts": 0}
+    for bad in ("hot", float("nan"), True):
+        state.env = {}
+        assert state.apply_env({"temp_c": bad, "humidity": 50}, 0) and state.env == {"humidity": 50, "ts": 0}
     assert not state.apply_soil({"plants": "oops"}, 0)
     assert state.apply_env({"temp_c": 24, "humidity": 50}, 0)
 

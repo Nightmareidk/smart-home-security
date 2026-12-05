@@ -2,7 +2,8 @@
 // To run only these:  $env:ONLY = '^S'
 //
 // The server, broker and database are real. The boards are pretend ones, so that they send exactly what each check
-// needs. Nothing here tests a real alarm.
+// needs. Nothing here tests a real alarm. climate.mjs uses the same pretend house.
+import { climateChecks } from './climate.mjs';
 import { database, runPython, scenario, sleep, startBoards, startBroker, startServer, startSimulator, stop, TOKEN, url } from './harness.mjs';
 
 const LIMIT = 6; // seconds. A short server setting, so the checks do not take long.
@@ -15,7 +16,8 @@ const CLEAR = { flame: false, gas_level: 8 };
 const PROMISE = /all quiet|all clear|everything is (ok|fine|safe)|(house|you) (is|are) safe|no fire\b|no gas leak/i;
 const promises = (text) => PROMISE.test(text.replaceAll('does not prove that the house is safe', ''));
 
-export async function safetyChecks({ page, check, assert, flat }) {
+export async function safetyChecks(ctx) {
+  const { page, check, assert, flat } = ctx;
   const words = async () => flat(await page.text());
   const server = async (path, body) => {
     const r = await fetch(url('demo') + path, {
@@ -52,7 +54,7 @@ export async function safetyChecks({ page, check, assert, flat }) {
   let boards;
 
   /** A new broker (so nothing is stored), a new server, and no alerts. */
-  const restart = async ({ broker = true } = {}) => {
+  const restart = async ({ broker = true, settings = {} } = {}) => {
     beat(null);
     await stop('server-demo');
     if (broker) {
@@ -62,7 +64,7 @@ export async function safetyChecks({ page, check, assert, flat }) {
       boards = await startBoards();
     }
     runPython(['-c', 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM alerts"); c.execute("DELETE FROM settings"); c.commit()', database('demo')]);
-    await startServer('demo', SETTINGS);
+    await startServer('demo', { ...SETTINGS, ...settings });
   };
   const addAlerts = (rows) =>
     runPython([
@@ -107,6 +109,19 @@ c.commit()`,
     await page.configure(url('demo'));
     await page.goto(path);
   };
+  /** Text that goes off the screen, small buttons, and a page that scrolls sideways. */
+  const problemsOnPage = () =>
+    page.eval(`(() => {
+      const visible = (e) => e.checkVisibility() && !e.closest('[aria-hidden="true"], [inert]'), out = [];
+      for (const e of document.querySelectorAll('#root *')) {
+        if (!visible(e)) continue;
+        const b = e.getBoundingClientRect();
+        if (e.childElementCount === 0 && e.textContent.trim() && (b.left < -0.5 || b.right > innerWidth + 0.5)) out.push('outside: ' + e.textContent);
+        if (e.getAttribute('role') === 'button' && b.height < 47.5) out.push('small button: ' + e.textContent + ' ' + b.height);
+      }
+      if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
+      return out;
+    })()`);
   /** Opens a tab without loading the page again. */
   const tab = (name) => page.click('tab', name);
 
@@ -146,10 +161,10 @@ c.commit()`,
     assert(!(await words()).includes('Outdated'), 'it was outdated too early');
     await see(/24\.1 °C.*52 %.*Outdated reading · Last known value from 6 seconds ago/, 8000);
     const took = (Date.now() - began) / 1000;
+    // The three readings can arrive up to a second apart on a slow computer, and each one has its own age.
+    const home = await see(/^(?!.*Live reading)/, 2000);
     assert(page.frames.length === frames, `${page.frames.length - frames} live messages arrived, so this did not test the app's own clock`);
     assert(took > 4 && took < 8, `it took ${took} s with a limit of ${LIMIT} s`);
-    const home = await words();
-    assert(!home.includes('Live reading'), home);
     assert(home.includes('Fire and gas cannot be checked now') && /Plant 1 48 %/.test(home), home);
     assert(home.includes('Last known: no flame') && !home.includes('No flame detected'), 'an old reading sounds current');
     assert((await colorOf('Connected')) !== GREEN, 'Connected is green above outdated readings');
@@ -668,18 +683,7 @@ c.commit()`,
             await page.click('button', 'Silence alarm');
             await see('Not silenced.');
           }
-          const found = await page.eval(`(() => {
-            const visible = (e) => e.checkVisibility() && !e.closest('[aria-hidden="true"], [inert]'), out = [];
-            for (const e of document.querySelectorAll('#root *')) {
-              if (!visible(e)) continue;
-              const b = e.getBoundingClientRect();
-              if (e.childElementCount === 0 && e.textContent.trim() && (b.left < -0.5 || b.right > innerWidth + 0.5)) out.push('outside: ' + e.textContent);
-              if (e.getAttribute('role') === 'button' && b.height < 47.5) out.push('small button: ' + e.textContent + ' ' + b.height);
-            }
-            if (document.documentElement.scrollWidth > innerWidth) out.push('the page scrolls sideways');
-            return out;
-          })()`);
-          problems.push(...found.map((p) => `${width}px ${path}: ${p}`));
+          problems.push(...(await problemsOnPage()).map((p) => `${width}px ${path}: ${p}`));
           if ([320, 1280].includes(width)) await page.shot(`size-${width}-${path.slice(1) || 'home'}`, { fullPage: true });
         }
       }
@@ -744,4 +748,13 @@ c.commit()`,
   });
 
   beat(null);
+  await climateChecks({
+    ...ctx, words, server, until, see, promises, restart, online, open, tab, problemsOnPage, LIMIT,
+    send: (...message) => boards.send(...message),
+    /** Returns a function that says if the boards have connected again since now. */
+    reconnected: () => {
+      const before = boards.connected;
+      return () => boards.connected > before;
+    },
+  });
 }

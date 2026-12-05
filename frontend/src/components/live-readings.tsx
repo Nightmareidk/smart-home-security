@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Big, Button, Card, Label, Meter, Muted, Pill } from '@/components/ui';
 import { useConnection } from '@/lib/connection';
-import { armedPill, doorPill, readingNote, viewReading, viewSafety, type Note, type PillView, type ReadingView } from '@/lib/freshness';
+import { armedPill, doorPill, liveNote, readingNote, viewMold, viewReading, viewSafety, type Note, type PillView, type ReadingView } from '@/lib/freshness';
 import { num } from '@/lib/format';
 import { useLive } from '@/lib/use-live';
 import { colors } from '@/theme';
@@ -126,7 +126,11 @@ export function ClimateCard() {
   const temperature = viewReading(found.temperature, elapsed, connected);
   const humidity = viewReading(found.humidity, elapsed, connected);
   const air = viewReading(found.air_quality, elapsed, connected);
-  const shared = sharedNote([temperature, humidity]);
+  // Readings can arrive separately, so their ages can be different. They only need their own notes if one is not live.
+  const allLive = liveNote(air.value === null ? [temperature, humidity] : [temperature, humidity, air]);
+  const shared = allLive ?? liveNote([temperature, humidity]) ?? sharedNote([temperature, humidity]);
+  const airNote = readingNote(air);
+  const mold = viewMold(live.environment, elapsed, connected);
   const reading = (name: string, view: ReadingView<number>, digits: number, unit: string) => (
     <View style={styles.half}>
       <Muted>{name}</Muted>
@@ -151,9 +155,10 @@ export function ClimateCard() {
       {air.value === null ? null : (
         <View style={{ gap: 2 }}>
           <Muted>Air quality {num(air.value)} / 100 (higher is better)</Muted>
-          {shared && readingNote(air).text === shared.text ? null : <ReadingNote note={readingNote(air)} />}
+          {allLive || airNote.text === shared?.text ? null : <ReadingNote note={airNote} />}
         </View>
       )}
+      {mold.level === 'unknown' ? <Muted>{mold.text}</Muted> : null}
     </Card>
   );
 }
@@ -161,17 +166,12 @@ export function ClimateCard() {
 export function MoldCard() {
   const { act } = useConnection();
   const { live, elapsed, connected } = useLive();
-  if (live?.environment.mold.last_known !== 'risk') return null;
-  const { readings, mold } = live.environment;
-  const current = mold.status === 'risk' && [readings.temperature, readings.humidity].every((r) => viewReading(r, elapsed, connected).current);
+  const mold = live ? viewMold(live.environment, elapsed, connected) : null;
+  if (!mold?.title) return null;
   return (
     <Card style={{ borderColor: colors.warning }}>
-      <Label>{current ? 'Mold risk' : 'Last known mold risk'}</Label>
-      <Text style={styles.text}>
-        {current
-          ? 'The air has been damp and warm for a while. Switch on the fan or open a window.'
-          : 'The last readings showed a mold risk, but they are not current. The app cannot tell if there is still a risk.'}
-      </Text>
+      <Label>{mold.title}</Label>
+      <Text style={styles.text}>{mold.text}</Text>
       <Button label="Turn on the fan" tone="quiet" onPress={() => act((api) => api.setActuator('fan', 'on'))} />
     </Card>
   );

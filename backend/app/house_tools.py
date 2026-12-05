@@ -12,7 +12,7 @@ tools later. The rules:
 Sensor readings are sent all the time, so an old one means that something is wrong:
     fresh         new enough (see reading_fresh_seconds in config.py)
     stale         too old
-    missing       never received, or left out of the newest message (air quality and pressure)
+    missing       never received. If a sensor is left out of a message, its last value just gets older
     invalid       the newest one had a value that cannot be right. "value" is the last valid one, if there is one
     unknown_time  the broker had stored it, or the clock was moved back, so its age is not known
     disconnected  the server has lost the broker, or the board is offline ("problem" says which)
@@ -286,9 +286,10 @@ class HouseTools:
         soil = self.get_plant_status()
         newest = self._newest([f"soil_{p['plant']}" for p in soil["plants"]])
         soil_reading = next((p for p in soil["plants"] if f"soil_{p['plant']}" == newest), None)
-        fire = self.get_fire_and_gas_status()
+        fire, climate = self.get_fire_and_gas_status(), self.get_environment_status()["readings"]
         readings = {
-            "climate": self.get_environment_status()["readings"]["temperature"],
+            "temperature": climate["temperature"],
+            "humidity": climate["humidity"],
             "soil": soil_reading or (soil["plants"] or [{"status": soil["status"], "last_updated": None, "age_seconds": None}])[0],
             "flame": fire["flame"],
             "gas": fire["gas"],
@@ -296,12 +297,31 @@ class HouseTools:
         return [{"source": name, **{key: r[key] for key in ("status", "last_updated", "age_seconds")}} for name, r in readings.items()]
 
     def _mold(self, temperature: dict, humidity: dict) -> dict:
-        s, known = self._settings, None
+        """The mold timer in rules.py uses this too, so a warning and an answer can never disagree about the air.
+
+            status            risk, building or low. unknown if the air cannot be checked now
+            last_known        the same, from the last readings, however old. "risk" is a warning that has not ended
+            damp_and_warm     if the air is damp and warm now. None if it cannot be checked
+            measured_seconds  how long it has been measured as damp and warm, without a gap
+            needed_seconds    how long that has to be for a warning
+
+        The air can only be checked if both readings are fresh, and both arrived since the server last connected to the
+        broker. Otherwise something could have been missed between them.
+        """
+        s, state = self._settings, self._state
+        damp_and_warm = known = None
         if temperature["value"] is not None and humidity["value"] is not None:
             damp_and_warm = humidity["value"] >= s.mold_humidity_min and s.mold_temp_min <= temperature["value"] <= s.mold_temp_max
-            known = "risk" if self._state.mold_risk else "building" if damp_and_warm else "low"
-        current = temperature["status"] == humidity["status"] == "fresh"
-        return {"status": known if current and known else "unknown", "last_known": known}
+            known = "risk" if state.mold_risk else "building" if damp_and_warm else "low"
+        both_fresh = temperature["status"] == humidity["status"] == "fresh"
+        can_check = both_fresh and all(self._on_this_connection(state.reports[key]) for key in ("temp_c", "humidity"))
+        return {
+            "status": known if can_check and known else "unknown",
+            "last_known": known,
+            "damp_and_warm": damp_and_warm if can_check else None,
+            "measured_seconds": round(state.mold_seconds, 1),
+            "needed_seconds": s.mold_hold_seconds,
+        }
 
     def _alert(self, alert: dict | None) -> dict | None:
         if alert is None:

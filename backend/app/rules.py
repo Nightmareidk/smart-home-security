@@ -18,6 +18,9 @@ class RuleEngine:
 
     The caller updates the state first, then asks the engine what to do about it.
     Time is passed in, so tests can control it.
+
+    Mold: only time between real readings counts, and only while both can be trusted (HouseTools decides that). Only a
+    new reading can raise or end a warning. Everything else can only stop the timer.
     """
 
     def __init__(self, settings: Settings, state: HomeState):
@@ -25,6 +28,7 @@ class RuleEngine:
         self.state = state
         self._last_alert: dict[str, float] = {}
         self._failed_attempts: list[float] = []
+        self._measured: dict[str, float] = {}  # when each climate reading arrived (Hub.steady)
 
     def _cooldown_ok(self, key: str, now: float, cooldown: float | None = None) -> bool:
         wait = self.s.alert_cooldown if cooldown is None else cooldown
@@ -36,41 +40,59 @@ class RuleEngine:
 
     # ---- sensors -----------------------------------------------------------
 
-    def on_env(self, now: float) -> list[Alert]:
-        env = self.state.env
-        damp_and_warm = (
-            env["humidity"] >= self.s.mold_humidity_min
-            and self.s.mold_temp_min <= env["temp_c"] <= self.s.mold_temp_max
-        )
-        alerts: list[Alert] = []
-        if damp_and_warm:
-            if self.state.mold_since is None:
-                self.state.mold_since = now
-        else:
-            if self.state.mold_risk:
-                alerts.append(Alert("mold_risk", "info", "Humidity and temperature are back to safe levels."))
-            self.state.mold_since = None
-            self.state.mold_risk = False
-        return alerts + self.tick(now)
+    def _older_reading(self) -> float | None:
+        """When the older of the newest temperature and humidity arrived, or None if one never did."""
+        times = [self._measured.get(key) for key in ("temp_c", "humidity")]
+        return None if None in times else min(times)
 
-    def tick(self, now: float) -> list[Alert]:
-        """Called every second so time-based rules still fire when no new reading arrives."""
+    def check_mold(self, damp_and_warm: bool | None, steady: float) -> bool | None:
+        """Starts the time again if there was a gap. It never raises or ends a warning.
+
+        Call it every second, and before each climate message, because a new reading would hide a gap before it.
+
+        damp_and_warm comes from HouseTools, and is None if the air cannot be checked. This returns the same, but also
+        None if a reading is too old on the steady clock, which nobody can change. If the computer's clock is moved
+        back, old readings can look new again.
+        """
+        older = self._older_reading()
+        if older is None or steady - older > self.s.fresh_seconds("environment"):
+            damp_and_warm = None
+        if not damp_and_warm:
+            self.state.mold_since, self.state.mold_seconds = None, 0.0
+        return damp_and_warm
+
+    def on_env(self, damp_and_warm: bool | None, steady: float) -> list[Alert]:
+        """Call it after every climate message, even if nothing in it was valid: that must stop the timer."""
         st = self.state
-        if st.mold_since is not None and not st.mold_risk and now - st.mold_since >= self.s.mold_hold_seconds:
-            st.mold_risk = True
-            env = st.env
-            minutes = max(1, round((now - st.mold_since) / 60))
-            return [
-                Alert(
-                    "mold_risk",
-                    "warning",
-                    f"Mold risk: humidity {env['humidity']:.0f}% and {env['temp_c']:.0f} °C "
-                    f"for about {minutes} min. Switch on the fan or open a window.",
-                    {"humidity": env["humidity"], "temp_c": env["temp_c"]},
-                    speak=True,
-                )
-            ]
-        return []
+        for key in st.env_fresh:
+            self._measured[key] = steady
+        damp_and_warm = self.check_mold(damp_and_warm, steady)
+        older = self._older_reading()
+        if damp_and_warm is None or older is None:
+            return []
+        if not damp_and_warm:
+            was_risk, st.mold_risk = st.mold_risk, False
+            return [Alert("mold_risk", "info", "Humidity and temperature are back to safe levels.")] if was_risk else []
+
+        if st.mold_since is None:
+            st.mold_since = steady
+        # Up to the older of the two newest readings. After that, only one of them has been measured again.
+        st.mold_seconds = max(0.0, older - st.mold_since)
+        if st.mold_risk or st.mold_seconds < self.s.mold_hold_seconds:
+            return []
+        st.mold_risk = True
+        env = st.env
+        minutes = max(1, round(st.mold_seconds / 60))
+        return [
+            Alert(
+                "mold_risk",
+                "warning",
+                f"Mold risk: humidity {env['humidity']:.0f}% and {env['temp_c']:.0f} °C "
+                f"for about {minutes} min. Switch on the fan or open a window.",
+                {"humidity": env["humidity"], "temp_c": env["temp_c"]},
+                speak=True,
+            )
+        ]
 
     def on_soil(self, now: float) -> list[Alert]:
         alerts = []
