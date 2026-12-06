@@ -29,7 +29,7 @@ const BROWSERS = [
 
 // Never 8081: that is Expo's default, so another project may be using it.
 // broker: without TLS (127.0.0.1 only). brokerTls: with TLS, which the server, boards and simulator use.
-const PORT = { app: 18090, broker: 18883, brokerTls: 18884, browser: 19222, demo: 18000, empty: 18001, partial: 18002, ollama: 18434 };
+const PORT = { app: 18090, broker: 18883, brokerTls: 18884, browser: 19222, demo: 18000, empty: 18001, partial: 18002, ollama: 18434, groq: 18435 };
 const APP_TITLE = 'Smart Home'; // the "name" in app.json
 const SERVERS = ['demo', 'empty', 'partial'];
 
@@ -93,9 +93,11 @@ export async function stop(name) {
 /** The temporary database of one of the servers. */
 export const database = (server) => path.join(WORK, `demo-${server}.db`);
 
-/** `extra` changes settings, for example { HOME_READING_FRESH_SECONDS: '5' }. With mqtt: false, it does not wait for the broker. */
-export async function startServer(name, extra = {}, { mqtt = true } = {}) {
-  start(`server-${name}`, PYTHON, ['-B', '-m', 'uvicorn', 'app.main:app', '--app-dir', BACKEND, '--no-access-log', '--host', '127.0.0.1', '--port', String(PORT[name])], {
+/** `extra` changes settings, for example { HOME_READING_FRESH_SECONDS: '5' }. With mqtt: false, it does not wait for the broker.
+ * cloud: true starts the same server through cloud_app.py, which sends the cloud model's questions to the pretend Groq. */
+export async function startServer(name, extra = {}, { mqtt = true, cloud = false } = {}) {
+  const [target, appDir] = cloud ? ['cloud_app:app', path.join(FRONTEND, 'tests', 'browser')] : ['app.main:app', BACKEND];
+  start(`server-${name}`, PYTHON, ['-B', '-m', 'uvicorn', target, '--app-dir', appDir, '--no-access-log', '--host', '127.0.0.1', '--port', String(PORT[name])], {
     env: {
       HOME_API_TOKEN: TOKEN,
       HOME_DB_PATH: database(name),
@@ -140,6 +142,13 @@ export const FAKE_OLLAMA = `http://127.0.0.1:${PORT.ollama}`;
 export async function startFakeOllama() {
   start('fake-ollama', PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'fake_ollama.py'), String(PORT.ollama)]);
   for (let i = 0; i < 40 && !(await inUse(PORT.ollama)); i++) await sleep(200);
+}
+
+/** A pretend Groq on 127.0.0.1 (fake_groq.py). Nothing in the browser checks ever contacts the real Groq. */
+export const FAKE_GROQ = `http://127.0.0.1:${PORT.groq}`;
+export async function startFakeGroq() {
+  start('fake-groq', PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'fake_groq.py'), String(PORT.groq)]);
+  for (let i = 0; i < 40 && !(await inUse(PORT.groq)); i++) await sleep(200);
 }
 
 export function startSimulator() {

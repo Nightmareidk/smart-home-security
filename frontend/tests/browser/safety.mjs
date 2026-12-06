@@ -4,6 +4,7 @@
 // The server, broker and database are real. The boards are pretend ones, so that they send exactly what each check
 // needs. Nothing here tests a real alarm. climate.mjs uses the same pretend house.
 import { climateChecks } from './climate.mjs';
+import { cloudChecks } from './cloud.mjs';
 import { llmChecks } from './llm.mjs';
 import { mqttChecks } from './mqtt.mjs';
 import { reliabilityChecks } from './reliability.mjs';
@@ -58,7 +59,7 @@ export async function safetyChecks(ctx) {
 
   /** A new broker (so nothing is stored), a new server, and no alerts. */
   /** clean: false keeps the alerts and the saved settings, like a real restart. whileStopped runs while no server is running. */
-  const restart = async ({ broker = true, settings = {}, clean = true, whileStopped, waitForMqtt = true } = {}) => {
+  const restart = async ({ broker = true, settings = {}, clean = true, whileStopped, waitForMqtt = true, cloud = false } = {}) => {
     beat(null);
     await stop('server-demo');
     await whileStopped?.();
@@ -71,7 +72,7 @@ export async function safetyChecks(ctx) {
     if (clean) {
       runPython(['-c', 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM alerts"); c.execute("DELETE FROM settings"); c.commit()', database('demo')]);
     }
-    await startServer('demo', { ...SETTINGS, ...settings }, { mqtt: waitForMqtt });
+    await startServer('demo', { ...SETTINGS, ...settings }, { mqtt: waitForMqtt, cloud });
   };
   const addAlerts = (rows) =>
     runPython([
@@ -775,6 +776,10 @@ c.commit()`,
     commands: () => boards.commands,
   });
   await llmChecks({
+    ...ctx, words, server, until, see, restart, normal, beat, open, tab,
+    commands: () => boards.commands,
+  });
+  await cloudChecks({
     ...ctx, words, server, until, see, restart, normal, beat, open, tab,
     commands: () => boards.commands,
   });

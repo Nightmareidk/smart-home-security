@@ -1,8 +1,9 @@
 # How JARVIS knows about the house
 
 JARVIS answers questions about the house **right now**. This page explains where the facts come from, when JARVIS
-trusts them, and how a language model uses the same facts. Since Stage 2.3.2 an optional local model can choose one of
-these tools for a question the rules did not understand (`docs/JARVIS_LLM.md`). It never gets their results.
+trusts them, and how a language model uses the same facts. Since Stage 2.3.2 an optional local model, and since Stage
+2.3.3 an optional cloud model, can choose one of these tools for a question the rules did not understand
+(`docs/JARVIS_LLM.md`). Neither ever gets their results.
 
 ## The idea
 
@@ -344,7 +345,7 @@ limit is always the server's: it is not written in the app (`frontend/src/lib/fr
 
 ## Using the tools with a language model
 
-This is how Stage 2.3.2 does it (`backend/app/llm.py`, `docs/JARVIS_LLM.md`). `TOOLS` in `house_tools.py` lists every
+This is how Stages 2.3.2 (local) and 2.3.3 (cloud) do it (`backend/app/llm.py`, `docs/JARVIS_LLM.md`). `TOOLS` in `house_tools.py` lists every
 tool and what it is for, and `llm.TOOL_FOCUS` must list exactly the same tools:
 
 1. Give the model the question, and the names and descriptions in `TOOLS`. It chooses one of the tools.

@@ -40,11 +40,14 @@ async def lifespan(app: FastAPI):
         bridge.on_refused_command = lambda topic: asyncio.run_coroutine_threadsafe(hub.command_refused(topic), loop)
         bridge.start()
     ticker = asyncio.create_task(hub.run_ticker())
-    # JARVIS's optional language model. None when it is off. Loading it takes about 10 seconds, so it starts now, in the
-    # background: the server does not wait for it, and works without it.
+    # JARVIS's optional language model. None when it is off. Loading the local one takes about 10 seconds, so it starts
+    # now, in the background: the server does not wait for it, and works without it. The cloud one sends nothing here.
     llm = make_provider(settings)
     if llm:
-        log.info("JARVIS language model: %s (%s), model %s", llm.name, llm.location, settings.llm_local_model)
+        status = llm.status()
+        log.info("JARVIS language model: %s (%s), model %s, state %s", llm.name, llm.location, status["model"], status["state"])
+        if status["problem"] in ("cloud_not_allowed", "no_key"):
+            log.warning("The cloud model will not be used (%s), so JARVIS uses its rules. See docs/JARVIS_LLM.md.", status["problem"])
         llm.start_loading()
     app.state.hub, app.state.bridge, app.state.llm = hub, bridge, llm
     try:

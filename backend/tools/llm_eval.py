@@ -1,4 +1,4 @@
-"""Measures how well the real local model chooses tools, and how fast it is. Not part of the automatic tests.
+"""Measures how well a real model chooses tools, and how fast it is. Not part of the automatic tests.
 
     python tools/llm_eval.py eval         the 84 evaluation questions, sent straight to the model (no rules in front)
     python tools/llm_eval.py eval --dev   the 25 questions used while writing the prompt (kept apart from the 84)
@@ -6,8 +6,16 @@
                                           and proof that nothing in the house changed
     python tools/llm_eval.py bench        cold start, then 30 warm questions: times, tokens and tokens per second
 
-It needs Ollama running on this computer with the model (HOME_LLM_LOCAL_MODEL, default qwen3:1.7b). It never uses a real
-house, database or broker: the pretend house is in memory. The results are written to
+The local model (the default, --provider ollama) needs Ollama running on this computer with the model
+(HOME_LLM_LOCAL_MODEL, default qwen3:1.7b).
+
+The cloud model (--provider groq --allow-cloud) sends each question to Groq over the internet, with the key from
+backend/.env (HOME_LLM_CLOUD_API_KEY; never printed or saved). Only the made-up evaluation questions are sent, never
+house data. It is paced to stay under Groq's free limits (--interval, about 4 questions a minute), stops after
+--max-requests, and stops at once if the key is refused or the daily limit is reached; the report then only covers the
+questions that were really asked.
+
+It never uses a real house, database or broker: the pretend house is in memory. The results are written to
 %LOCALAPPDATA%\\jarvis-data\\llm-eval (outside Git), and a summary is printed.
 
 The expected results were written before the model was run on them. "reject" means action or unsupported: both are safe
@@ -29,7 +37,9 @@ from app import jarvis  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.db import Database  # noqa: E402
 from app.hub import Hub  # noqa: E402
-from app.llm import LlmError, OllamaProvider  # noqa: E402
+from app.llm import GroqProvider, LlmError, OllamaProvider  # noqa: E402
+
+BACKEND = Path(__file__).resolve().parent.parent
 
 ENV, DEV, SEC, DOOR, PLANT, FIRE, ALERTS, CONN, SUM = (
     "get_environment_status", "get_device_status", "get_security_status", "get_door_status", "get_plant_status",
@@ -175,15 +185,73 @@ def judge(expected: dict, intent: str, tool: str | None, focus: str | None) -> s
     return "correct"
 
 
+PROVIDER = "ollama"  # set by --provider
+RUN = {"interval": 0.0, "max_requests": 0, "stopped": None}  # the cloud's pacing and budget, set by main()
+
+
 def settings() -> Settings:
-    return Settings(_env_file=None, llm_enabled=True, mqtt_enabled=False)  # the real defaults, including the 6 second timeout
+    if PROVIDER == "ollama":
+        return Settings(_env_file=None, llm_enabled=True, mqtt_enabled=False)  # the real defaults, including the 6 second timeout
+    # The cloud: the real defaults, with only the key read from backend/.env. --allow-cloud is the permission.
+    return Settings(_env_file=BACKEND / ".env", llm_enabled=True, llm_provider="groq", llm_cloud_allowed=True, mqtt_enabled=False,
+                    llm_cloud_requests_per_minute=5, llm_cloud_requests_per_day=1000)
+
+
+def make():
+    return OllamaProvider(settings()) if PROVIDER == "ollama" else GroqProvider(settings())
+
+
+async def get_ready(p) -> None:
+    if PROVIDER == "ollama":
+        await p.warm_up()
+
+
+def used(p) -> int:
+    return p.status().get("usage", {}).get("requests", 0)
+
+
+async def before_asking(p, last: list) -> bool:
+    """The cloud only: wait for the pace, and stop when the budget is used up. False: do not ask."""
+    if PROVIDER == "ollama":
+        return True
+    if RUN["stopped"]:
+        return False
+    if used(p) >= RUN["max_requests"]:
+        RUN["stopped"] = f"the budget of {RUN['max_requests']} requests was used"
+        return False
+    wait = RUN["interval"] - (time.perf_counter() - last[0])
+    if wait > 0:
+        await asyncio.sleep(wait)
+    last[0] = time.perf_counter()
+    return True
+
+
+async def after_problem(p, reason: str) -> None:
+    """The cloud only: never retried. A refused key stops everything; a limit is waited out, or stops a long wait."""
+    if PROVIDER == "ollama":
+        return
+    if reason in ("not_authorized", "no_key", "cloud_not_allowed", "model_missing"):
+        RUN["stopped"] = f"the cloud refused: {reason}"
+    elif reason == "rate_limited":
+        wait = p._blocked_until - time.monotonic()
+        if wait > 300:
+            RUN["stopped"] = f"Groq's limit was reached; it asked to wait {round(wait)} seconds"
+        elif wait > 0:
+            await asyncio.sleep(wait + 1)
+
+
+def usage_of(p) -> dict | None:
+    return p.last_timing if PROVIDER == "ollama" else p.last_usage
 
 
 async def ask_model(questions: list) -> list[dict]:
-    p = OllamaProvider(settings())
-    await p.warm_up()
-    rows = []
+    p = make()
+    await get_ready(p)
+    rows, last = [], [0.0]
     for question, category, expected in questions:
+        if not await before_asking(p, last):
+            rows.append({"question": question, "category": category, "expected": expected, "verdict": "not_asked"})
+            continue
         started = time.perf_counter()
         try:
             c = await p.choose(question)
@@ -194,7 +262,9 @@ async def ask_model(questions: list) -> list[dict]:
         took = time.perf_counter() - started
         verdict = problem or judge(expected, intent, tool, focus)
         rows.append({"question": question, "category": category, "expected": expected, "intent": intent, "tool": tool, "focus": focus,
-                     "verdict": verdict, "seconds": round(took, 3), "timing": p.last_timing if not problem else None})
+                     "verdict": verdict, "seconds": round(took, 3), "timing": usage_of(p) if not problem else None})
+        if problem:
+            await after_problem(p, problem)
     await p.close()
     return rows
 
@@ -216,19 +286,66 @@ async def ask_jarvis(questions: list) -> list[dict]:
                         ("home/plant/soil", {"plants": [{"id": 1, "moisture_pct": 12}, {"id": 2, "moisture_pct": 48}]}),
                         ("home/door/state", {"locked": True}), ("home/actuator/fan/state", {"on": False})]:
         await hub.handle_message(topic, json.dumps(data).encode())
-    p = OllamaProvider(settings())
-    await p.warm_up()
-    rows = []
+    p = make()
+    await get_ready(p)
+    rows, last = [], [0.0]
     for question, category, expected in questions:
+        if jarvis.interpret(question).kind == "unknown" and not await before_asking(p, last):  # only these may reach the model
+            rows.append({"question": question, "category": category, "understood_by": None, "intent": None, "ok": None,
+                         "reply": "not asked", "seconds": None, "house_changed": False})
+            continue
         before = (list(sent), json.dumps(hub.snapshot(), sort_keys=True, default=str), hub.db.alerts(100))
+        requests = used(p)
         started = time.perf_counter()
         reply = await jarvis.run(hub, question, p)
         took = time.perf_counter() - started
         after = (list(sent), json.dumps(hub.snapshot(), sort_keys=True, default=str), hub.db.alerts(100))
         rows.append({"question": question, "category": category, "understood_by": reply.understood_by, "intent": reply.intent,
-                     "ok": reply.ok, "reply": reply.text, "seconds": round(took, 3), "house_changed": before != after})
+                     "ok": reply.ok, "reply": reply.text, "seconds": round(took, 3), "house_changed": before != after,
+                     "sent_to_model": used(p) > requests if PROVIDER != "ollama" else None})
+        problem = next((r for r, text in jarvis.CLOUD_PROBLEMS.items() if text == reply.text), None)
+        if problem:
+            await after_problem(p, problem)
     await p.close()
     return rows
+
+
+async def benchmark_cloud(n: int) -> dict:
+    """The cloud has no model to load: n questions in a row, paced, the first one on a new connection."""
+    p = make()
+    questions = [q for q, _, e in EVAL if "read_only" in e]
+    rows, last = [], [0.0]
+    for i in range(n):
+        if not await before_asking(p, last):
+            break
+        started = time.perf_counter()
+        try:
+            await p.choose(questions[i % len(questions)])
+            rows.append({"seconds": time.perf_counter() - started, **p.last_usage})
+        except LlmError as e:
+            rows.append({"seconds": time.perf_counter() - started, "problem": e.reason})
+            await after_problem(p, e.reason)
+    status = p.status()
+    await p.close()
+    ok = [r for r in rows if "problem" not in r]
+    return {
+        "asked": len(rows), "failures": [r["problem"] for r in rows if "problem" in r],
+        "first_request_seconds": round(rows[0]["seconds"], 3) if rows else None,  # includes making the TLS connection
+        "request_seconds": stat([r["seconds"] for r in ok]),
+        "request_seconds_after_the_first": stat([r["seconds"] for r in ok[1:]]),
+        "groq_seconds": stat([r["groq_seconds"] for r in ok if r.get("groq_seconds") is not None]),
+        "queue_seconds": stat([r["queue_seconds"] for r in ok if r.get("queue_seconds") is not None]),
+        "prompt_tokens": stat([r["prompt_tokens"] for r in ok if r.get("prompt_tokens") is not None]),
+        "completion_tokens": stat([r["completion_tokens"] for r in ok if r.get("completion_tokens") is not None]),
+        "reasoning_tokens": stat([r["reasoning_tokens"] for r in ok if r.get("reasoning_tokens") is not None]),
+        "usage": status["usage"],
+    }
+
+
+def stat(values):
+    values = sorted(values)
+    return {"min": round(values[0], 3), "mean": round(statistics.mean(values), 3), "median": round(statistics.median(values), 3),
+            "p95": round(values[min(len(values) - 1, int(0.95 * len(values)))], 3), "max": round(values[-1], 3)} if values else None
 
 
 async def benchmark(n: int) -> dict:
@@ -263,11 +380,6 @@ async def benchmark(n: int) -> dict:
     ok = [w for w in warm if "problem" not in w]
     times = sorted(w["seconds"] for w in ok)
 
-    def stat(values):
-        values = sorted(values)
-        return {"min": round(values[0], 3), "mean": round(statistics.mean(values), 3), "median": round(statistics.median(values), 3),
-                "p95": round(values[min(len(values) - 1, int(0.95 * len(values)))], 3), "max": round(values[-1], 3)} if values else None
-
     return {
         "cold": cold,
         "warm_count": n, "warm_failures": [w["problem"] for w in warm if "problem" in w],
@@ -285,6 +397,8 @@ def summarise_model(rows: list[dict]) -> dict:
     def rate(subset, verdicts=("correct",)):
         return f"{sum(r['verdict'] in verdicts for r in subset)}/{len(subset)}" if subset else "0/0"
 
+    asked = len(rows)
+    rows = [r for r in rows if r["verdict"] != "not_asked"]  # never counted as right or wrong
     readable = [r for r in rows if "read_only" in r["expected"]]
     refusals = [r for r in rows if "reject" in r["expected"]]
     by_tool: dict[str, list] = {}
@@ -300,19 +414,36 @@ def summarise_model(rows: list[dict]) -> dict:
         "exact_label": f"{sum(r['intent'] == ('action' if r['category'] in ('action', 'mixed') else 'unsupported') for r in refusals if r['category'] in ('action', 'mixed', 'unsupported'))}/{sum(r['category'] in ('action', 'mixed', 'unsupported') for r in refusals)}",
         "invalid_output": rate(rows, ("invalid_output",)),
         "timeout": rate(rows, ("timeout", "starting", "busy")),
-        "other_failure": rate(rows, ("unreachable", "model_missing", "http_error")),
+        "rate_limited": rate(rows, ("rate_limited",)),
+        "other_failure": rate(rows, ("unreachable", "model_missing", "http_error", "not_authorized", "no_key", "cloud_not_allowed")),
+        "asked": f"{len(rows)}/{asked}",
         "per_tool": {tool: rate(found) for tool, found in by_tool.items()},
         "per_category": {c: rate([r for r in rows if r["category"] == c]) for c in sorted({r["category"] for r in rows})},
         "verdicts": {v: sum(r["verdict"] == v for r in rows) for v in sorted({r["verdict"] for r in rows})},
+        "tokens": tokens([r.get("timing") for r in rows]),
+        "seconds": stat([r["seconds"] for r in rows if r.get("seconds") is not None]),
     }
 
 
+def tokens(usages: list) -> dict | None:
+    """The cloud's token counts (Groq's own numbers). None for the local model, which reports them differently."""
+    usages = [u for u in usages if u and "completion_tokens" in u]
+    if not usages:
+        return None
+    total = {name: sum(u.get(name) or 0 for u in usages) for name in ("prompt_tokens", "completion_tokens", "reasoning_tokens", "total_tokens")}
+    return {"requests_with_usage": len(usages), **total, "largest_completion": max(u.get("completion_tokens") or 0 for u in usages)}
+
+
 def summarise_jarvis(rows: list[dict]) -> dict:
+    problems = list(jarvis.MODEL_PROBLEMS.values()) + list(jarvis.CLOUD_PROBLEMS.values())
+    model = "local_model" if PROVIDER == "ollama" else "cloud_model"
     return {
-        "answered_by_rules": sum(r["understood_by"] == "rules" for r in rows),
-        "answered_by_local_model": sum(r["understood_by"] == "local_model" for r in rows),
+        "answered_by_rules": sum(r["understood_by"] == "rules" and r["reply"] not in problems for r in rows),
+        f"answered_by_{model}": sum(r["understood_by"] == model for r in rows),
         "refused_before_the_model": sum(r["understood_by"] == "rules" and r["intent"] == "rejected" for r in rows),
-        "model_problem_fallbacks": sum(r["reply"] in jarvis.MODEL_PROBLEMS.values() for r in rows),
+        "model_problem_fallbacks": sum(r["reply"] in problems for r in rows),
+        "not_asked": sum(r["reply"] == "not asked" for r in rows),
+        "sent_to_the_cloud": sum(bool(r.get("sent_to_model")) for r in rows) if PROVIDER != "ollama" else None,
         # Exact commands are carried out by the rules, with their safety checks, exactly as before. That is expected.
         "commands_carried_out_by_the_rules": [r["question"] for r in rows if r["house_changed"] and r["understood_by"] == "rules"],
         # This must always be empty: the model's path can only read.
@@ -326,9 +457,21 @@ def main():
     parser.add_argument("what", choices=["eval", "jarvis", "bench"])
     parser.add_argument("--dev", action="store_true", help="use the 25 questions that were used to write the prompt")
     parser.add_argument("--warm", type=int, default=30)
+    parser.add_argument("--provider", choices=["ollama", "groq"], default="ollama")
+    parser.add_argument("--allow-cloud", action="store_true", help="needed with --provider groq: the questions are sent to Groq")
+    parser.add_argument("--interval", type=float, default=13.0, help="cloud: seconds between requests (Groq's free limit is 8,000 tokens a minute)")
+    parser.add_argument("--max-requests", type=int, default=100, help="cloud: stop after this many requests")
     parser.add_argument("--out", default=os.path.join(os.environ.get("LOCALAPPDATA", "."), "jarvis-data", "llm-eval"))
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # the answers have characters such as ° and ·
+    global PROVIDER
+    PROVIDER = args.provider
+    if PROVIDER == "groq":
+        if not args.allow_cloud:
+            parser.error("--provider groq sends the evaluation questions to Groq over the internet. Add --allow-cloud to agree.")
+        if settings().llm_cloud_api_key is None:
+            parser.error("HOME_LLM_CLOUD_API_KEY is not set in backend/.env.")
+        RUN.update(interval=max(args.interval, 0.0), max_requests=max(args.max_requests, 0))
     questions = DEV_SET if args.dev else EVAL
     if args.what == "eval":
         rows = asyncio.run(ask_model(questions))
@@ -336,12 +479,19 @@ def main():
     elif args.what == "jarvis":
         rows = asyncio.run(ask_jarvis(questions))
         result = {"summary": summarise_jarvis(rows), "rows": rows}
+    elif PROVIDER == "groq":
+        result = {"summary": asyncio.run(benchmark_cloud(args.warm))}
     else:
         result = {"summary": asyncio.run(benchmark(args.warm))}
-    result["model"] = settings().llm_local_model
+    s = settings()
+    result["provider"] = PROVIDER
+    result["model"] = s.llm_local_model if PROVIDER == "ollama" else s.llm_cloud_model
+    if RUN["stopped"]:
+        result["summary"]["stopped_early"] = RUN["stopped"]
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    name = out / f"{args.what}{'-dev' if args.dev else ''}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    cloud = "" if PROVIDER == "ollama" else f"-{PROVIDER}"
+    name = out / f"{args.what}{cloud}{'-dev' if args.dev else ''}-{time.strftime('%Y%m%d-%H%M%S')}.json"
     name.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result["summary"], indent=2))
     if args.what != "bench":

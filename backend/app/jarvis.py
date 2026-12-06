@@ -69,7 +69,7 @@ class Reply:
     ok: bool
     text: str
     intent: str
-    understood_by: str = "rules"  # or "local_model": the language model chose the tool
+    understood_by: str = "rules"  # or "local_model" or "cloud_model": that language model chose the tool
 
 
 # ---------------------------------------------------------------- commands
@@ -449,16 +449,31 @@ MODEL_GUARD_ACTION = MODEL_ACTION
 MODEL_SECRETS = "I cannot share passwords, keys, tokens or settings. I have not done anything."
 MODEL_UNSUPPORTED = "Sorry, I cannot answer that. I can only tell you how things in the house are right now. Say help to hear what I can do."
 _SORRY, _HELP = "Sorry, I did not understand that", "Say help to hear what I can do."
-MODEL_PROBLEMS = {
-    "busy": f"{_SORRY}, and the local AI is busy with another question. Please try again in a moment. {_HELP}",
-    "starting": f"{_SORRY}, and the local AI is still starting. Please try again in a few seconds. {_HELP}",
-    "timeout": f"{_SORRY}, and the local AI took too long to answer. Please try again in a few seconds. {_HELP}",
-    "unreachable": f"{_SORRY}, and the local AI is not available right now. {_HELP}",
-    "model_missing": f"{_SORRY}, and the local AI model is not installed. {_HELP}",
-    "http_error": f"{_SORRY}, and the local AI had a problem. {_HELP}",
-    "invalid_output": f"{_SORRY}. The local AI gave an answer that I could not check, so I did not use it. {_HELP}",
-    "error": f"{_SORRY}, and the local AI had a problem. {_HELP}",
-}
+def _problems(ai: str) -> dict[str, str]:
+    """What JARVIS says when the model cannot be used. It never guesses an answer instead."""
+    return {
+        "busy": f"{_SORRY}, and the {ai} is busy with another question. Please try again in a moment. {_HELP}",
+        "starting": f"{_SORRY}, and the {ai} is still starting. Please try again in a few seconds. {_HELP}",
+        "timeout": f"{_SORRY}, and the {ai} took too long to answer. Please try again in a few seconds. {_HELP}",
+        "unreachable": f"{_SORRY}, and the {ai} is not available right now. {_HELP}",
+        "model_missing": f"{_SORRY}, and the {ai} model is not installed. {_HELP}" if ai == "local AI"
+        else f"{_SORRY}, and the {ai} model is not available. {_HELP}",
+        "http_error": f"{_SORRY}, and the {ai} had a problem. {_HELP}",
+        "invalid_output": f"{_SORRY}. The {ai} gave an answer that I could not check, so I did not use it. {_HELP}",
+        "cloud_not_allowed": f"{_SORRY}, and the {ai} is not allowed in the settings, so I did not send your question. {_HELP}",
+        "no_key": f"{_SORRY}, and the {ai} has no key set up. {_HELP}",
+        "not_authorized": f"{_SORRY}, and the {ai} did not accept its key. {_HELP}",
+        "rate_limited": f"{_SORRY}, and the {ai} usage limit has been reached. Please try again later. {_HELP}",
+        "error": f"{_SORRY}, and the {ai} had a problem. {_HELP}",
+    }
+
+
+MODEL_PROBLEMS = _problems("local AI")  # the same words as in Stage 2.3.2
+CLOUD_PROBLEMS = _problems("cloud AI")
+
+
+def problem_text(reason: str, location: str) -> str:
+    return (CLOUD_PROBLEMS if location == "cloud" else MODEL_PROBLEMS)[reason]
 
 
 def intent_for(choice: Choice) -> Intent:
@@ -492,19 +507,21 @@ async def _ask_model(hub: Hub, text: str, llm: Provider) -> Reply:
         return Reply(False, MODEL_SECRETS, "rejected")
     if MODEL_ACTION_WORDS.search(t) or (not QUESTION.match(t) and MODEL_ORDER_WORDS.search(t)):
         return Reply(False, MODEL_GUARD_ACTION, "rejected")
+    location = "cloud" if llm.location == "cloud" else "local"
+    by = f"{location}_model"
     try:
         choice = await llm.choose(" ".join(text.split())[:200])
     except LlmError as e:
-        return Reply(False, MODEL_PROBLEMS[e.reason], "unknown")
+        return Reply(False, problem_text(e.reason, location), "unknown")
     except Exception:  # a broken provider must never break JARVIS
         log.exception("The language model failed")
-        return Reply(False, MODEL_PROBLEMS["error"], "unknown")
+        return Reply(False, problem_text("error", location), "unknown")
     if choice.intent == "action":
-        return Reply(False, MODEL_ACTION, "rejected", "local_model")
+        return Reply(False, MODEL_ACTION, "rejected", by)
     if choice.intent == "unsupported":
-        return Reply(False, MODEL_UNSUPPORTED, "unknown", "local_model")
+        return Reply(False, MODEL_UNSUPPORTED, "unknown", by)
     intent = intent_for(choice)
-    return Reply(True, _answer(hub, intent), intent.kind, "local_model")  # the house is read now, after the model chose
+    return Reply(True, _answer(hub, intent), intent.kind, by)  # the house is read now, after the model chose
 
 
 async def run(hub: Hub, text: str, llm: Provider | None = None) -> Reply:

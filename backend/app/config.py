@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,7 +15,8 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 class Settings(BaseSettings):
     """All settings come from environment variables that start with HOME_ (or a .env file)."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="HOME_", extra="ignore")
+    # hide_input_in_errors: a bad setting is named in the error, but its value (a password or key) is never shown.
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="HOME_", extra="ignore", hide_input_in_errors=True)
 
     env: str = "dev"
     api_token: str = "change-me"
@@ -62,7 +63,8 @@ class Settings(BaseSettings):
     # JARVIS's optional language model (docs/JARVIS_LLM.md). It only chooses which read-only tool answers a question
     # that the rules did not understand. Off unless it is turned on; then JARVIS works exactly as before.
     llm_enabled: bool = False
-    llm_provider: Literal["ollama"] = "ollama"  # a cloud provider comes in a later stage
+    # ollama: a model on this laptop. groq: a cloud model, which also needs llm_cloud_allowed and a key.
+    llm_provider: Literal["ollama", "groq"] = "ollama"
     llm_local_url: str = "http://127.0.0.1:11434"
     llm_local_model: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")] = "qwen3:1.7b"
     # The app and the voice program give up after 8 seconds, so JARVIS must answer before that.
@@ -73,6 +75,21 @@ class Settings(BaseSettings):
     # How long Ollama keeps the model in memory after the last question: "0" (unload straight away), or a number with
     # s, m or h. Never forever. Loading it again takes about 10 seconds.
     llm_keep_alive: Annotated[str, Field(pattern=r"^(?:0|[1-9][0-9]{0,3}[smh])$")] = "10m"
+
+    # The cloud model (Groq, docs/JARVIS_LLM.md). Questions only leave the laptop when llm_provider is "groq" AND this
+    # is true. The address is fixed in llm.py; only approved models can be chosen.
+    llm_cloud_allowed: bool = False
+    llm_cloud_model: Literal["openai/gpt-oss-20b"] = "openai/gpt-oss-20b"
+    llm_cloud_api_key: SecretStr | None = None  # never logged, never sent to the app
+    llm_cloud_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    # Within the app's and the voice program's 8 seconds, with time left for the server.
+    llm_cloud_timeout_seconds: Annotated[float, Field(gt=0, lt=8, allow_inf_nan=False)] = 6.0
+    # Reasoning tokens count too. A choice is about 25 tokens, and "low" reasoning about 10 to 100 more.
+    llm_cloud_max_output_tokens: Annotated[int, Field(ge=64, le=1024)] = 256
+    llm_cloud_max_concurrent_requests: Annotated[int, Field(ge=1, le=1)] = 1  # one at a time for now; more are refused
+    # Our own limits, below Groq's free limits (each question uses about 1,450 tokens of the 8,000 per minute).
+    llm_cloud_requests_per_minute: Annotated[int, Field(ge=1, le=30)] = 4
+    llm_cloud_requests_per_day: Annotated[int, Field(ge=1, le=1000)] = 200
 
     def fresh_seconds(self, source: ReadingSource) -> float:
         return self.reading_fresh_seconds_by_source.get(source, self.reading_fresh_seconds)
@@ -95,6 +112,18 @@ class Settings(BaseSettings):
         ):
             raise ValueError("HOME_LLM_LOCAL_URL must be this computer, such as http://127.0.0.1:11434, with nothing after the port.")
         return url.rstrip("/")
+
+    @field_validator("llm_cloud_api_key", mode="before")
+    @classmethod
+    def _key_is_one_plain_word(cls, key):
+        """An empty key is no key. A key with spaces or odd characters would break the request header."""
+        if isinstance(key, SecretStr):
+            key = key.get_secret_value()
+        if key is None or (isinstance(key, str) and not key.strip()):
+            return None
+        if not isinstance(key, str) or len(key) > 200 or not all("!" <= c <= "~" for c in key):
+            raise ValueError("HOME_LLM_CLOUD_API_KEY must be one word of plain letters, numbers and signs.")
+        return key
 
     @model_validator(mode="after")
     def _token_must_be_set_outside_dev(self):

@@ -196,10 +196,10 @@ export interface JarvisReply {
   ok: boolean;
   reply: string;
   intent: string;
-  understood_by?: 'rules' | 'local_model';
+  understood_by?: 'rules' | 'local_model' | 'cloud_model';
 }
 
-/** If JARVIS has a language model. The server never sends a prompt, a setting or an error's text. */
+/** If JARVIS has a language model. The server never sends a prompt, a key, a setting or an error's text. */
 export interface JarvisStatus {
   llm:
     | { enabled: false }
@@ -208,7 +208,9 @@ export interface JarvisStatus {
         provider: string;
         location: 'local' | 'cloud';
         model: string;
-        state: 'unknown' | 'starting' | 'ready' | 'unavailable' | string;
+        state: 'unknown' | 'starting' | 'ready' | 'unavailable' | 'disabled' | string;
         problem: string | null;
+        /** Cloud only: counts since the server started. */
+        usage?: { requests: number; prompt_tokens: number; completion_tokens: number; reasoning_tokens: number; rate_limited: number };
       };
 }

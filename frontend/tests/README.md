@@ -52,6 +52,11 @@ pretend Ollama (`browser/fake_ollama.py`) with fixed answers, so **they do not n
 real model's accuracy** (that is `backend/tools/llm_eval.py`). They check the status line, that the answer is the real
 reading, that action requests are never done, that a slow model holds up nothing, and that JARVIS works without it.
 
+`browser/cloud.mjs` has the checks whose names start with `G`: the same for the cloud model (Groq). The cloud is a
+pretend Groq on 127.0.0.1 (`browser/fake_groq.py`) with a fake key, reached through `browser/cloud_app.py`, which starts
+the real server with Groq's address replaced. **They never contact the real Groq, need no key and use no free quota.**
+They also check that nothing is sent without permission, that only the question is sent, and the usage limit message.
+
 `browser/reliability.mjs` has the checks whose names start with `R`: invalid flame, gas and soil readings, dangers
 that survive a restart of the server, and toggle. `R60` uses the real simulator. **They do not test a real alarm.**
 
@@ -77,6 +82,6 @@ Options are environment variables. In PowerShell, remove them afterwards with `R
 
 | Variable | Example | What it does |
 |---|---|---|
-| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, `^C` is climate and mold, `^R` is Stage 2.2.3, and `^M` is MQTT security |
+| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, `^C` is climate and mold, `^R` is Stage 2.2.3, `^M` is MQTT security, `^L` is the local language model, and `^G` the cloud one |
 | `REPEAT` | `$env:REPEAT = '10'` | Repeats each check, to find ones that only fail sometimes |
 | `SHOTS` | `$env:SHOTS = "$env:TEMP\jarvis-shots"` | Saves screenshots in this folder |
