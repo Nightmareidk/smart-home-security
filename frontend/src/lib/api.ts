@@ -7,6 +7,8 @@ import type {
   AnalyticsRange,
   CriticalPage,
   HomeSnapshot,
+  JarvisReply,
+  JarvisStatus,
   LabResult,
   SilenceReason,
 } from './types';
@@ -86,7 +88,8 @@ export function createApi(baseUrl: string, token: string) {
     silenceAlarm: () => post<{ result: 'sent'; message: string }>('/api/alarm/silence', { confirm: true }),
     setDoor: (action: 'lock' | 'unlock') => post('/api/door', { action, source: 'app' }),
     setArmed: (armed: boolean) => post('/api/armed', { armed }),
-    jarvis: (text: string) => post<{ ok: boolean; reply: string; intent: string }>('/api/jarvis', { text }),
+    jarvis: (text: string) => post<JarvisReply>('/api/jarvis', { text }),
+    jarvisStatus: () => request<JarvisStatus>('/api/jarvis/status'),
     labResults: () => request<LabResult[]>('/api/lab-results'),
     addLabResult: (r: { result: LabResult['result']; target: string; notes: string; author: string }) =>
       post<{ id: number }>('/api/lab-results', r),

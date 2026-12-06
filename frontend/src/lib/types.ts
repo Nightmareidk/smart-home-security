@@ -190,3 +190,25 @@ export type LiveMessage =
   | { type: 'state'; data: HomeSnapshot; live?: LiveStatus }
   | { type: 'alert'; data: Alert }
   | { type: 'acknowledged'; data: { id: number } };
+
+/** JARVIS's answer. understood_by is missing on servers older than Stage 2.3. */
+export interface JarvisReply {
+  ok: boolean;
+  reply: string;
+  intent: string;
+  understood_by?: 'rules' | 'local_model';
+}
+
+/** If JARVIS has a language model. The server never sends a prompt, a setting or an error's text. */
+export interface JarvisStatus {
+  llm:
+    | { enabled: false }
+    | {
+        enabled: true;
+        provider: string;
+        location: 'local' | 'cloud';
+        model: string;
+        state: 'unknown' | 'starting' | 'ready' | 'unavailable' | string;
+        problem: string | null;
+      };
+}

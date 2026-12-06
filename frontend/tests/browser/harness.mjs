@@ -29,7 +29,7 @@ const BROWSERS = [
 
 // Never 8081: that is Expo's default, so another project may be using it.
 // broker: without TLS (127.0.0.1 only). brokerTls: with TLS, which the server, boards and simulator use.
-const PORT = { app: 18090, broker: 18883, brokerTls: 18884, browser: 19222, demo: 18000, empty: 18001, partial: 18002 };
+const PORT = { app: 18090, broker: 18883, brokerTls: 18884, browser: 19222, demo: 18000, empty: 18001, partial: 18002, ollama: 18434 };
 const APP_TITLE = 'Smart Home'; // the "name" in app.json
 const SERVERS = ['demo', 'empty', 'partial'];
 
@@ -133,6 +133,13 @@ function prepareBroker() {
 export async function startBroker() {
   start('broker', MOSQUITTO, ['-c', path.join(MQTT, 'mosquitto.conf')]);
   for (let i = 0; i < 40 && !((await inUse(PORT.broker)) && (await inUse(PORT.brokerTls))); i++) await sleep(300);
+}
+
+/** A pretend Ollama on 127.0.0.1 (fake_ollama.py). The real model is measured by backend/tools/llm_eval.py instead. */
+export const FAKE_OLLAMA = `http://127.0.0.1:${PORT.ollama}`;
+export async function startFakeOllama() {
+  start('fake-ollama', PYTHON, ['-B', path.join(FRONTEND, 'tests', 'browser', 'fake_ollama.py'), String(PORT.ollama)]);
+  for (let i = 0; i < 40 && !(await inUse(PORT.ollama)); i++) await sleep(200);
 }
 
 export function startSimulator() {

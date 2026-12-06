@@ -52,7 +52,9 @@ software can be built and tested without hardware.
 - **App** (`frontend/`, React Native with Expo): Home, Security, Plants, Jarvis (typing chat) and Alerts tabs, a
   Settings screen and a Lab result form. It talks to the server over HTTP and a live WebSocket.
 - **Jarvis**: the "brain" is in the server (`backend/app/jarvis.py`, `POST /api/jarvis`). `ai/jarvis/` adds the
-  ears and voice (Whisper, Piper, the "Hey Jarvis" wake word) and speaks house alerts.
+  ears and voice (Whisper, Piper, the "Hey Jarvis" wake word) and speaks house alerts. An optional local language
+  model (Ollama, `backend/app/llm.py`) can choose a read-only tool for questions the rules do not understand; it never
+  controls anything (`docs/JARVIS_LLM.md`).
 - **Camera AI** (`ai/vision/`): YOLO finds people (and fire or smoke if given a trained model).
 - **Face recognition** (`ai/face/`): OpenCV face models; faces are stored only as numbers, on the laptop.
 

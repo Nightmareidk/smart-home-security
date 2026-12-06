@@ -4,6 +4,7 @@
 // The server, broker and database are real. The boards are pretend ones, so that they send exactly what each check
 // needs. Nothing here tests a real alarm. climate.mjs uses the same pretend house.
 import { climateChecks } from './climate.mjs';
+import { llmChecks } from './llm.mjs';
 import { mqttChecks } from './mqtt.mjs';
 import { reliabilityChecks } from './reliability.mjs';
 import { database, runPython, scenario, sleep, startBoards, startBroker, startServer, startSimulator, stop, TOKEN, url } from './harness.mjs';
@@ -771,6 +772,10 @@ c.commit()`,
   await mqttChecks({
     ...ctx, words, server, until, see, restart, normal, beat, open, tab,
     send: (...message) => boards.send(...message),
+    commands: () => boards.commands,
+  });
+  await llmChecks({
+    ...ctx, words, server, until, see, restart, normal, beat, open, tab,
     commands: () => boards.commands,
   });
   beat(null);

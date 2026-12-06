@@ -19,11 +19,13 @@ The server on the laptop (Python, FastAPI). It:
 | `app/jarvis.py` | Jarvis: works out what a typed or spoken sentence means. Only an exact command can do something |
 | `app/house_tools.py` | Read-only facts about the house right now, as structured data (see `docs/HOUSE_TOOLS.md`) |
 | `app/jarvis_answers.py` | Turns those facts into Jarvis's sentences |
+| `app/llm.py` | Optional local language model (Ollama): only chooses a read-only tool for questions the rules do not understand (`docs/JARVIS_LLM.md`) |
 | `app/state.py` | The current picture of the house, with checks on every incoming value |
 | `app/db.py` | SQLite storage |
 | `app/mqtt.py` | The broker connection: its own login, TLS, MQTT 5, and reconnecting by itself |
 | `app/config.py` | Settings, read from environment variables starting with `HOME_` |
 | `tools/secure_broker.py` | Mosquitto with passwords, topic rules and TLS, for development (`dev_broker.py` starts it too) |
+| `tools/llm_eval.py` | Measures the real local model: accuracy on 84 questions, and speed. Needs Ollama; not part of the tests |
 | `tests/` | 70 tests: `python -m pytest` |
 
 ## Safety rules built in

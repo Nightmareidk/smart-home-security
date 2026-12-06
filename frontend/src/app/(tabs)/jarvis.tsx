@@ -1,18 +1,24 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusPill } from '@/components/status-pill';
 import { Muted } from '@/components/ui';
 import { ApiError } from '@/lib/api';
+import { assistantStatus, understoodNote } from '@/lib/assistant';
 import { useConnection } from '@/lib/connection';
+import type { JarvisStatus } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
 
 interface Message {
   from: 'me' | 'jarvis';
   text: string;
   failed?: boolean;
+  /** Only when the local AI chose which part of the house to read. */
+  note?: string | null;
 }
+
+const TONES = { good: colors.accent, muted: colors.muted, warning: colors.warning };
 
 const EXAMPLES = ['Turn on the light', 'Is there a mold risk?', 'Who is home?', 'Water the plants', 'Lock the door', 'Is everything okay?'];
 
@@ -24,7 +30,15 @@ export default function Jarvis() {
   ]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [model, setModel] = useState<JarvisStatus | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  // An older server has no status: then nothing is shown, and Jarvis works as before.
+  const refreshModel = useCallback(() => {
+    api?.jarvisStatus().then(setModel, () => setModel(null));
+  }, [api]);
+  useEffect(refreshModel, [refreshModel]);
+  const modelLine = assistantStatus(model);
 
   const add = (m: Message) => {
     setMessages((old) => [...old, m]);
@@ -39,11 +53,12 @@ export default function Jarvis() {
     setBusy(true);
     try {
       const res = await api.jarvis(t);
-      add({ from: 'jarvis', text: res.reply, failed: !res.ok });
+      add({ from: 'jarvis', text: res.reply, failed: !res.ok, note: understoodNote(res) });
     } catch (e) {
       add({ from: 'jarvis', text: e instanceof ApiError ? e.message : 'Something went wrong.', failed: true });
     } finally {
       setBusy(false);
+      refreshModel();
     }
   };
 
@@ -54,11 +69,17 @@ export default function Jarvis() {
           Jarvis
         </Text>
         <StatusPill status={status} />
+        {modelLine ? (
+          <Text style={{ color: TONES[modelLine.tone], fontSize: 13 }} accessibilityLabel={`Jarvis: ${modelLine.text}`}>
+            {modelLine.text}
+          </Text>
+        ) : null}
       </View>
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: space.lg, gap: space.sm }} keyboardShouldPersistTaps="handled">
         {messages.map((m, i) => (
           <View key={i} style={[styles.bubble, m.from === 'me' ? styles.mine : styles.theirs, m.failed && styles.failed]}>
             <Text style={{ color: m.from === 'me' ? colors.accentText : colors.text, fontSize: 16 }}>{m.text}</Text>
+            {m.note ? <Text style={styles.note}>{m.note}</Text> : null}
           </View>
         ))}
         {busy ? <Muted>Jarvis is thinking…</Muted> : null}
@@ -101,6 +122,7 @@ const styles = StyleSheet.create({
   mine: { alignSelf: 'flex-end', backgroundColor: colors.accent },
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   failed: { borderColor: colors.warning },
+  note: { color: colors.muted, fontSize: 12, marginTop: 6 },
   chip: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 12, paddingVertical: 8 },
   inputRow: { flexDirection: 'row', gap: 8, paddingHorizontal: space.lg, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card },
   input: { flex: 1, backgroundColor: colors.cardAlt, color: colors.text, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, borderWidth: 1, borderColor: colors.border },

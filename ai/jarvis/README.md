@@ -15,7 +15,9 @@ microphone -> wake word ("Hey Jarvis") -> record until you stop -> Whisper (spee
 ```
 
 The "brain" lives in the server (`backend/app/jarvis.py`), so typing in the app, typing in a terminal and speaking
-all use the same rules. This folder only adds the ears and the voice.
+all use the same rules. This folder only adds the ears and the voice. If the server's optional local language model is
+on (`docs/JARVIS_LLM.md`), spoken questions use it too, with no change here: it answers within the 8 seconds that
+`server.py` waits.
 
 Everything runs **on this laptop**. Nothing is recorded or kept: until it hears the wake word, the microphone sound
 is thrown away straight away.

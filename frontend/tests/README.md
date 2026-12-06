@@ -47,6 +47,11 @@ password, and that no password reaches the app, the API or the logs. The whole b
 passwords, topic rules and TLS, made for that run by `backend/tools/secure_broker.py`, so **Mosquitto must be
 installed**. `browser/probe.py` is one MQTT client that the checks use.
 
+`browser/llm.mjs` has the checks whose names start with `L`: JARVIS's optional local language model. The model is a
+pretend Ollama (`browser/fake_ollama.py`) with fixed answers, so **they do not need Ollama or a GPU and do not test the
+real model's accuracy** (that is `backend/tools/llm_eval.py`). They check the status line, that the answer is the real
+reading, that action requests are never done, that a slow model holds up nothing, and that JARVIS works without it.
+
 `browser/reliability.mjs` has the checks whose names start with `R`: invalid flame, gas and soil readings, dangers
 that survive a restart of the server, and toggle. `R60` uses the real simulator. **They do not test a real alarm.**
 

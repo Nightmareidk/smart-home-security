@@ -15,6 +15,7 @@ from .db import Database
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
 from . import analytics, jarvis
 from .alarm import silence_problems
+from .llm import make_provider
 from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisRequest, LabResult, SilenceCommand
 from .mqtt import MqttBridge
 from .version import __version__
@@ -39,11 +40,19 @@ async def lifespan(app: FastAPI):
         bridge.on_refused_command = lambda topic: asyncio.run_coroutine_threadsafe(hub.command_refused(topic), loop)
         bridge.start()
     ticker = asyncio.create_task(hub.run_ticker())
-    app.state.hub, app.state.bridge = hub, bridge
+    # JARVIS's optional language model. None when it is off. Loading it takes about 10 seconds, so it starts now, in the
+    # background: the server does not wait for it, and works without it.
+    llm = make_provider(settings)
+    if llm:
+        log.info("JARVIS language model: %s (%s), model %s", llm.name, llm.location, settings.llm_local_model)
+        llm.start_loading()
+    app.state.hub, app.state.bridge, app.state.llm = hub, bridge, llm
     try:
         yield
     finally:
         ticker.cancel()
+        if llm:
+            await llm.close()
         if bridge:
             bridge.stop()
 
@@ -195,10 +204,19 @@ async def armed(cmd: ArmedCommand, hub: HubDep):
     return {"armed": cmd.armed}
 
 
+# "async def": a question that waits for the language model only waits on the network, so the server keeps handling the
+# house and the app meanwhile.
 @app.post("/api/jarvis", dependencies=[Auth])
-async def ask_jarvis(req: JarvisRequest, hub: HubDep):
-    reply = await jarvis.run(hub, req.text)
-    return {"ok": reply.ok, "reply": reply.text, "intent": reply.intent}
+async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
+    reply = await jarvis.run(hub, req.text, request.app.state.llm)
+    return {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
+
+
+@app.get("/api/jarvis/status", dependencies=[Auth])
+async def jarvis_status(request: Request):
+    """If JARVIS has a language model, and if it can be used. Never an error's text, a prompt or a setting."""
+    llm = request.app.state.llm
+    return {"llm": {"enabled": True, **llm.status()} if llm else {"enabled": False}}
 
 
 @app.get("/api/lab-results", dependencies=[Auth])

@@ -77,6 +77,8 @@ npx expo start
 ## Jarvis and the camera AI
 
 - Open the **Jarvis** tab in the app and type, for example, "turn on the fan" or "is there a mold risk?". Or, in a terminal, run `python ai\jarvis\chat.py` (with `HOME_API_TOKEN` set).
+- Optional: a local language model (Ollama) for questions the rules do not understand. It only reads, never controls
+  anything, and is off unless you set `$env:HOME_LLM_ENABLED = "true"` before starting the server. See `docs/JARVIS_LLM.md`.
 - Camera AI: see `ai/vision/README.md`. Once set up, `.venv\Scripts\python main.py --source 0 --show` watches your webcam.
 
 ## Jarvis voice

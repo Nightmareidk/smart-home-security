@@ -13,13 +13,21 @@ only wakes it up, it does not check whose voice it is. Anything allowed here can
 
 For questions, this file only works out what was asked. The facts come from house_tools.py, which can only read,
 and the words of the answer come from jarvis_answers.py.
+
+A language model (llm.py) is only asked about a sentence that the rules here did not understand at all, and only to
+choose a read-only tool. It never sees a command: every command, and every question the rules know, is handled exactly
+as before. Whatever it chooses, the answer is written by the same code as for the rules.
 """
+import logging
 import re
 from dataclasses import dataclass
 
 from . import jarvis_answers as answers
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused, ToggleRefused
+from .llm import Choice, LlmError, Provider
 from .models import ActuatorCommand, DoorCommand
+
+log = logging.getLogger("home.jarvis")
 
 WATER_SECONDS = 10
 
@@ -61,6 +69,7 @@ class Reply:
     ok: bool
     text: str
     intent: str
+    understood_by: str = "rules"  # or "local_model": the language model chose the tool
 
 
 # ---------------------------------------------------------------- commands
@@ -418,8 +427,90 @@ def _answer(hub: Hub, intent: Intent) -> str | None:
     return None
 
 
-async def run(hub: Hub, text: str) -> Reply:
+# ---------------------------------------------------------------- the language model
+# Checked before the model is asked, so these never depend on what it says. Words that are often part of a question
+# ("set", "open", "locked") only count in a sentence that is not a question.
+MODEL_ACTION_WORDS = re.compile(
+    r"\b(?:turn|switch|toggle|start|stop|enable|disable|activate|deactivate|kill|unlock|disarm|arm|unarm|silence|mute|reset|"
+    r"clear|acknowledge|ack|delete|remove|dismiss|override|bypass|trigger|power|boost|increase|decrease|reduce|change|adjust|"
+    r"modify|update|edit|publish|send|execute|run|put|shut|pause|resume|cancel)\b"
+)
+MODEL_ORDER_WORDS = re.compile(r"\b(?:set|open|close|lock|water|make|raise|lower|write|call|install|download|play|order|let)\b")
+MODEL_SECRET_WORDS = re.compile(
+    r"\b(?:passwords?|passcodes?|tokens?|api ?keys?|secrets?|secret keys?|credentials?|private keys?|certificates?|ssh|"
+    r"env(?:ironment)? (?:file|variables?)|login details|logins?)\b"
+)
+
+MODEL_ACTION = (
+    'I can only change something when you give me one exact command, such as "turn on the fan" or "lock the door". '
+    "I have not done anything."
+)
+MODEL_GUARD_ACTION = MODEL_ACTION
+MODEL_SECRETS = "I cannot share passwords, keys, tokens or settings. I have not done anything."
+MODEL_UNSUPPORTED = "Sorry, I cannot answer that. I can only tell you how things in the house are right now. Say help to hear what I can do."
+_SORRY, _HELP = "Sorry, I did not understand that", "Say help to hear what I can do."
+MODEL_PROBLEMS = {
+    "busy": f"{_SORRY}, and the local AI is busy with another question. Please try again in a moment. {_HELP}",
+    "starting": f"{_SORRY}, and the local AI is still starting. Please try again in a few seconds. {_HELP}",
+    "timeout": f"{_SORRY}, and the local AI took too long to answer. Please try again in a few seconds. {_HELP}",
+    "unreachable": f"{_SORRY}, and the local AI is not available right now. {_HELP}",
+    "model_missing": f"{_SORRY}, and the local AI model is not installed. {_HELP}",
+    "http_error": f"{_SORRY}, and the local AI had a problem. {_HELP}",
+    "invalid_output": f"{_SORRY}. The local AI gave an answer that I could not check, so I did not use it. {_HELP}",
+    "error": f"{_SORRY}, and the local AI had a problem. {_HELP}",
+}
+
+
+def intent_for(choice: Choice) -> Intent:
+    """The question the rules would have found for this choice, so the answer is written by the same code."""
+    focus = None if choice.focus == "none" else choice.focus
+    match choice.tool:
+        case "get_environment_status":
+            return Intent("ask_mold") if focus == "mold" else Intent("ask_env", reason=focus)
+        case "get_device_status":
+            return Intent("ask_device", device=focus) if focus else Intent("ask_devices")
+        case "get_security_status":
+            return Intent("ask_security")
+        case "get_door_status":
+            return Intent("ask_door", reason=focus)
+        case "get_plant_status":
+            return Intent("ask_plants")
+        case "get_fire_and_gas_status":
+            return Intent("ask_safety", reason=focus)
+        case "get_open_alerts":
+            return Intent("ask_alerts", reason=focus)
+        case "get_connectivity_status":
+            return Intent("ask_connection", reason=focus)
+        case "get_house_summary":
+            return Intent("ask_status")
+    raise ValueError(f"No answer for {choice.tool}")  # cannot happen: Choice only allows the tools above
+
+
+async def _ask_model(hub: Hub, text: str, llm: Provider) -> Reply:
+    t = re.sub(f"^{POLITE_START}", "", normalise(text))
+    if MODEL_SECRET_WORDS.search(t):
+        return Reply(False, MODEL_SECRETS, "rejected")
+    if MODEL_ACTION_WORDS.search(t) or (not QUESTION.match(t) and MODEL_ORDER_WORDS.search(t)):
+        return Reply(False, MODEL_GUARD_ACTION, "rejected")
+    try:
+        choice = await llm.choose(" ".join(text.split())[:200])
+    except LlmError as e:
+        return Reply(False, MODEL_PROBLEMS[e.reason], "unknown")
+    except Exception:  # a broken provider must never break JARVIS
+        log.exception("The language model failed")
+        return Reply(False, MODEL_PROBLEMS["error"], "unknown")
+    if choice.intent == "action":
+        return Reply(False, MODEL_ACTION, "rejected", "local_model")
+    if choice.intent == "unsupported":
+        return Reply(False, MODEL_UNSUPPORTED, "unknown", "local_model")
+    intent = intent_for(choice)
+    return Reply(True, _answer(hub, intent), intent.kind, "local_model")  # the house is read now, after the model chose
+
+
+async def run(hub: Hub, text: str, llm: Provider | None = None) -> Reply:
     intent = interpret(text)
+    if intent.kind == "unknown" and llm is not None:
+        return await _ask_model(hub, text, llm)
     kind = intent.kind
     answer = _answer(hub, intent)
     if answer is not None:
