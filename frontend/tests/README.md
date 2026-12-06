@@ -57,6 +57,13 @@ pretend Groq on 127.0.0.1 (`browser/fake_groq.py`) with a fake key, reached thro
 the real server with Groq's address replaced. **They never contact the real Groq, need no key and use no free quota.**
 They also check that nothing is sent without permission, that only the question is sent, and the usage limit message.
 
+`browser/modes.mjs` has the checks whose names start with `I`: the intelligence modes (Stage 2.3.4). Both models are
+pretend (the same `fake_ollama.py` and `fake_groq.py`). They change the mode in Settings without a restart, and check
+the privacy text, automatic mode (local first, the cloud only after a local problem and only with permission), rules
+only, that earlier answers keep their labels, that both models give the same words, that the cloud's limit is kept
+across mode changes, the token and the allowed modes, a refused change, a fire alarm during a slow answer, recovery
+of the local model, and the layout at 320 to 1280 pixels.
+
 `browser/reliability.mjs` has the checks whose names start with `R`: invalid flame, gas and soil readings, dangers
 that survive a restart of the server, and toggle. `R60` uses the real simulator. **They do not test a real alarm.**
 
@@ -82,6 +89,6 @@ Options are environment variables. In PowerShell, remove them afterwards with `R
 
 | Variable | Example | What it does |
 |---|---|---|
-| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, `^C` is climate and mold, `^R` is Stage 2.2.3, `^M` is MQTT security, `^L` is the local language model, and `^G` the cloud one |
+| `ONLY` | `$env:ONLY = '^4'` | Runs only the checks whose names match. `^4` is the Detailed chart checks, `^7` is Overview, `^8` is choosing a time, `^S` is safety, `^C` is climate and mold, `^R` is Stage 2.2.3, `^M` is MQTT security, `^L` is the local language model, `^G` the cloud one, and `^I` the intelligence modes |
 | `REPEAT` | `$env:REPEAT = '10'` | Repeats each check, to find ones that only fail sometimes |
 | `SHOTS` | `$env:SHOTS = "$env:TEMP\jarvis-shots"` | Saves screenshots in this folder |

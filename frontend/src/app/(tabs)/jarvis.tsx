@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusPill } from '@/components/status-pill';
 import { Muted } from '@/components/ui';
 import { ApiError } from '@/lib/api';
-import { assistantStatus, understoodNote } from '@/lib/assistant';
+import { modelLine, modeLine, understoodNote } from '@/lib/assistant';
 import { useConnection } from '@/lib/connection';
 import type { JarvisStatus } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
@@ -14,7 +15,8 @@ interface Message {
   from: 'me' | 'jarvis';
   text: string;
   failed?: boolean;
-  /** Only when the local AI chose which part of the house to read. */
+  /** Only when a language model chose which part of the house to read. Kept with the message, so it does not change
+   * when the mode changes later. */
   note?: string | null;
 }
 
@@ -24,6 +26,7 @@ const EXAMPLES = ['Turn on the light', 'Is there a mold risk?', 'Who is home?', 
 
 export default function Jarvis() {
   const { api, status } = useConnection();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [messages, setMessages] = useState<Message[]>([
     { from: 'jarvis', text: "Hi, I'm Jarvis. Type a command or a question. Say help to hear what I can do. I never unlock the door." },
@@ -33,12 +36,14 @@ export default function Jarvis() {
   const [model, setModel] = useState<JarvisStatus | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  // An older server has no status: then nothing is shown, and Jarvis works as before.
+  // An older server has no status: then nothing is shown, and Jarvis works as before. Read again whenever this tab is
+  // shown, so a mode changed in Settings (here or in another app) is shown.
   const refreshModel = useCallback(() => {
     api?.jarvisStatus().then(setModel, () => setModel(null));
   }, [api]);
-  useEffect(refreshModel, [refreshModel]);
-  const modelLine = assistantStatus(model);
+  useFocusEffect(refreshModel);
+  const mode = modeLine(model);
+  const state = modelLine(model);
 
   const add = (m: Message) => {
     setMessages((old) => [...old, m]);
@@ -69,9 +74,19 @@ export default function Jarvis() {
           Jarvis
         </Text>
         <StatusPill status={status} />
-        {modelLine ? (
-          <Text style={{ color: TONES[modelLine.tone], fontSize: 13 }} accessibilityLabel={`Jarvis: ${modelLine.text}`}>
-            {modelLine.text}
+        {mode ? (
+          <Pressable
+            onPress={() => router.push('/settings')}
+            accessibilityRole="button"
+            accessibilityLabel={`Jarvis intelligence. ${mode.text}. Change in Settings`}
+            style={styles.mode}>
+            <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600', flexShrink: 1 }}>{mode.text}</Text>
+            <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>Change</Text>
+          </Pressable>
+        ) : null}
+        {state ? (
+          <Text style={{ color: TONES[state.tone], fontSize: 13 }} accessibilityLabel={`Jarvis: ${state.text}`}>
+            {state.text}
           </Text>
         ) : null}
       </View>
@@ -118,6 +133,7 @@ export default function Jarvis() {
 
 const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  mode: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   bubble: { maxWidth: '85%', borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 10 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.accent },
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },

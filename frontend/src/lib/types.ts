@@ -197,6 +197,43 @@ export interface JarvisReply {
   reply: string;
   intent: string;
   understood_by?: 'rules' | 'local_model' | 'cloud_model';
+  /** Only when automatic mode used the cloud because the local AI could not answer (Stage 2.3.4). */
+  fallback?: { from: 'local'; reason: string };
+}
+
+/** JARVIS's intelligence modes (Stage 2.3.4). */
+export type JarvisMode = 'local' | 'cloud' | 'auto' | 'rules';
+
+/** How one model is. The server never sends a key, a prompt or an error's text. */
+export interface ModelSummary {
+  provider: string;
+  location: 'local' | 'cloud';
+  model: string;
+  state: 'unknown' | 'starting' | 'ready' | 'unavailable' | 'disabled' | string;
+  problem: string | null;
+  busy: boolean;
+  usage?: { requests: number; prompt_tokens: number; completion_tokens: number; reasoning_tokens: number; rate_limited: number };
+}
+
+/** GET and PUT /api/jarvis/mode. Only the server's settings decide which modes are allowed. */
+export interface JarvisModeInfo {
+  llm_enabled: boolean;
+  /** From the server's settings, before anything chosen in the app. */
+  configured: JarvisMode;
+  /** Chosen in the app and saved, or null. Kept even when it is not allowed now. */
+  stored: JarvisMode | null;
+  /** What new questions use: the saved choice if it is allowed, otherwise the settings. */
+  selected: JarvisMode;
+  /** Really used: cloud without permission or a key is the rules. */
+  effective: JarvisMode;
+  notice: 'stored_invalid' | 'stored_not_allowed' | null | string;
+  cloud_allowed: boolean;
+  auto_cloud_fallback_allowed: boolean;
+  /** Automatic mode may really use the cloud: permission, fallback permission and a key. */
+  auto_cloud_fallback: boolean;
+  auto_cloud_fallback_reason: string | null;
+  modes: Record<JarvisMode, { allowed: boolean; reason: string | null }>;
+  providers: { local: ModelSummary; cloud: ModelSummary } | null;
 }
 
 /** If JARVIS has a language model. The server never sends a prompt, a key, a setting or an error's text. */
@@ -213,4 +250,6 @@ export interface JarvisStatus {
         /** Cloud only: counts since the server started. */
         usage?: { requests: number; prompt_tokens: number; completion_tokens: number; reasoning_tokens: number; rate_limited: number };
       };
+  /** Servers from Stage 2.3.4 with the models turned on. */
+  mode?: JarvisModeInfo;
 }

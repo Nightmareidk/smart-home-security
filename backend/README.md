@@ -20,6 +20,7 @@ The server on the laptop (Python, FastAPI). It:
 | `app/house_tools.py` | Read-only facts about the house right now, as structured data (see `docs/HOUSE_TOOLS.md`) |
 | `app/jarvis_answers.py` | Turns those facts into Jarvis's sentences |
 | `app/llm.py` | Optional language model, local (Ollama) or cloud (Groq, only when allowed): only chooses a read-only tool for questions the rules do not understand (`docs/JARVIS_LLM.md`) |
+| `app/intelligence.py` | JARVIS's intelligence modes (local, cloud, automatic local-first, rules): which model a question may reach, one time limit per question, and the mode saved from the app |
 | `app/state.py` | The current picture of the house, with checks on every incoming value |
 | `app/db.py` | SQLite storage |
 | `app/mqtt.py` | The broker connection: its own login, TLS, MQTT 5, and reconnecting by itself |

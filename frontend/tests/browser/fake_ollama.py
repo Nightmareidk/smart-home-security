@@ -16,8 +16,10 @@ ANSWERS = {
     "is the lamp lit up": {"intent": "read_only", "tool": "get_device_status", "focus": "light"},
     "crank up the fan": {"intent": "action"},
     "take your time and tell me about the house": {"intent": "read_only", "tool": "get_house_summary", "focus": "none"},
+    "think slowly about the house": {"intent": "read_only", "tool": "get_house_summary", "focus": "none"},
 }
-SLOW = {"take your time and tell me about the house": 3.0}  # seconds, to check that nothing else waits for it
+# Seconds, to check that nothing else waits for it. "think slowly" is longer than automatic mode gives the local AI.
+SLOW = {"take your time and tell me about the house": 3.0, "think slowly about the house": 4.0}
 questions: list[str] = []
 lock = threading.Lock()
 

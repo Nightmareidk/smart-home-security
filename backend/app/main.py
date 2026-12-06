@@ -15,8 +15,8 @@ from .db import Database
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
 from . import analytics, jarvis
 from .alarm import silence_problems
-from .llm import make_provider
-from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisRequest, LabResult, SilenceCommand
+from .intelligence import MODE_KEY, Intelligence, ModeNotSaved, ModeRefused, make_intelligence, mode_info
+from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisModeRequest, JarvisRequest, LabResult, SilenceCommand
 from .mqtt import MqttBridge
 from .version import __version__
 
@@ -26,6 +26,10 @@ log = logging.getLogger("home")
 settings = Settings()
 if settings.api_token == "change-me":
     log.warning("HOME_API_TOKEN is the default. Fine for development, never for a real setup.")
+
+# JARVIS's language models and intelligence mode (intelligence.py), or None when HOME_LLM_ENABLED is false. Tests put one
+# fake provider here instead, so this name is kept from before the modes.
+make_provider = make_intelligence
 
 
 @asynccontextmanager
@@ -40,14 +44,19 @@ async def lifespan(app: FastAPI):
         bridge.on_refused_command = lambda topic: asyncio.run_coroutine_threadsafe(hub.command_refused(topic), loop)
         bridge.start()
     ticker = asyncio.create_task(hub.run_ticker())
-    # JARVIS's optional language model. None when it is off. Loading the local one takes about 10 seconds, so it starts
-    # now, in the background: the server does not wait for it, and works without it. The cloud one sends nothing here.
+    # JARVIS's optional language models. None when they are off. In local and automatic mode, loading the local one
+    # (about 10 seconds) starts now, in the background: the server does not wait for it, and works without it. Nothing
+    # is sent to the cloud here, and nothing is loaded in cloud or rules mode.
     llm = make_provider(settings)
-    if llm:
-        status = llm.status()
+    if isinstance(llm, Intelligence):
+        llm.restore(db)
+        log.info("JARVIS intelligence mode: %s (from the settings: %s)", llm.selected, settings.configured_mode())
+    status = llm.status() if llm else None
+    if status:
         log.info("JARVIS language model: %s (%s), model %s, state %s", llm.name, llm.location, status["model"], status["state"])
         if status["problem"] in ("cloud_not_allowed", "no_key"):
             log.warning("The cloud model will not be used (%s), so JARVIS uses its rules. See docs/JARVIS_LLM.md.", status["problem"])
+    if llm:
         llm.start_loading()
     app.state.hub, app.state.bridge, app.state.llm = hub, bridge, llm
     try:
@@ -63,7 +72,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Smart Home Security", version=__version__, lifespan=lifespan, docs_url="/docs" if settings.env == "dev" else None, redoc_url=None, openapi_url="/openapi.json" if settings.env == "dev" else None)
 
 if settings.cors_origins:
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
 
 
 # ---- protection: token check and a simple per-client rate limit ---------------
@@ -212,14 +221,79 @@ async def armed(cmd: ArmedCommand, hub: HubDep):
 @app.post("/api/jarvis", dependencies=[Auth])
 async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
     reply = await jarvis.run(hub, req.text, request.app.state.llm)
-    return {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
+    answer = {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
+    if reply.fallback:  # only when automatic mode used the cloud because the local AI could not answer
+        answer["fallback"] = {"from": "local", "reason": reply.fallback}
+    return answer
 
 
 @app.get("/api/jarvis/status", dependencies=[Auth])
 async def jarvis_status(request: Request):
-    """If JARVIS has a language model, and if it can be used. Never an error's text, a prompt or a setting."""
+    """If JARVIS has a language model, and if it can be used. Never an error's text, a prompt or a setting.
+
+    llm is the model that new questions go to first, as before the modes. mode has both models and the mode.
+    """
     llm = request.app.state.llm
+    if isinstance(llm, Intelligence):
+        status = llm.status()
+        return {"llm": {"enabled": True, **status} if status else {"enabled": False}, "mode": llm.info()}
     return {"llm": {"enabled": True, **llm.status()} if llm else {"enabled": False}}
+
+
+def _mode_info(request: Request, hub: Hub) -> dict:
+    llm = request.app.state.llm
+    if isinstance(llm, Intelligence):
+        return llm.info()
+    return mode_info(settings, None, hub.db.get_setting(MODE_KEY))
+
+
+MODE_REFUSED = {
+    "llm_disabled": "The language models are turned off on the server (HOME_LLM_ENABLED), so only the built-in rules can be used.",
+    "cloud_not_allowed": "Cloud processing is not allowed on the server (HOME_LLM_CLOUD_ALLOWED).",
+    "no_key": "The server has no cloud AI key.",
+}
+_off_mode_changes: deque = deque()  # when the models are off, "rules" can still be saved
+
+
+@app.get("/api/jarvis/mode", dependencies=[Auth])
+async def jarvis_mode(request: Request, hub: HubDep):
+    """The intelligence mode: chosen, really used, allowed, and how each model is. Never a key or an error's text."""
+    return _mode_info(request, hub)
+
+
+# Everyone with the API token can change this, as everyone with it can lock the door: there are no separate users or
+# administrators. Only a mode can be sent. What is allowed is decided by the server's settings alone.
+@app.put("/api/jarvis/mode", dependencies=[Auth])
+async def set_jarvis_mode(req: JarvisModeRequest, request: Request, hub: HubDep):
+    llm = request.app.state.llm
+    try:
+        if isinstance(llm, Intelligence):
+            llm.set_mode(req.mode, hub.db)
+        else:
+            _save_mode_without_models(req.mode, hub)
+    except ModeRefused as e:
+        if e.reason == "too_many_changes":
+            raise HTTPException(status_code=429, detail="Too many mode changes. Wait a minute.")
+        return JSONResponse(status_code=403, content={"detail": MODE_REFUSED[e.reason], "reason": e.reason})
+    except ModeNotSaved:
+        raise HTTPException(status_code=503, detail="The mode could not be saved, so it was not changed.")
+    return _mode_info(request, hub)
+
+
+def _save_mode_without_models(mode: str, hub: Hub) -> None:
+    now = time.monotonic()
+    while _off_mode_changes and now - _off_mode_changes[0] >= 60:
+        _off_mode_changes.popleft()
+    if len(_off_mode_changes) >= settings.llm_mode_changes_per_minute:
+        raise ModeRefused("too_many_changes")
+    _off_mode_changes.append(now)
+    if mode != "rules":
+        raise ModeRefused("llm_disabled")
+    try:
+        hub.db.set_setting(MODE_KEY, mode)
+    except Exception as e:
+        log.warning("The JARVIS mode could not be saved (%s).", type(e).__name__)
+        raise ModeNotSaved() from None
 
 
 @app.get("/api/lab-results", dependencies=[Auth])

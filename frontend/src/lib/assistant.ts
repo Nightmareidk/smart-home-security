@@ -54,9 +54,38 @@ function cloudStatus(provider: string, state: string, problem: string | null): A
   }
 }
 
-/** Under an answer whose tool a language model chose. The words and numbers still come from the house. */
+/** The intelligence mode, above the model's state. null for servers without modes (or with the models off). */
+export function modeLine(status: JarvisStatus | null | undefined): AssistantNote | null {
+  const mode = status?.mode;
+  if (!mode) return null;
+  switch (mode.selected) {
+    case 'local':
+      return { text: 'Mode: Local AI', tone: 'muted' };
+    case 'cloud':
+      return { text: 'Mode: Cloud AI', tone: 'muted' };
+    case 'auto':
+      return mode.auto_cloud_fallback
+        ? { text: 'Mode: Automatic · local first, cloud fallback permitted', tone: 'muted' }
+        : { text: 'Mode: Automatic · local only, cloud fallback disabled', tone: 'muted' };
+    default:
+      return { text: 'Mode: Built-in rules only', tone: 'muted' };
+  }
+}
+
+/** The model's state, unless the mode line already says everything (rules only). */
+export function modelLine(status: JarvisStatus | null | undefined): AssistantNote | null {
+  if (status?.mode?.selected === 'rules') return null;
+  return assistantStatus(status);
+}
+
+// Why automatic mode used the cloud. Short: the answer itself is the same either way.
+const FALLBACK_WHY: Record<string, string> = { starting: 'was still starting', timeout: 'was too slow' };
+
+/** Under an answer whose tool a language model chose. The words and numbers still come from the house. The label is the
+ * model that really chose this answer, as the server said, never the mode chosen now. */
 export function understoodNote(reply: JarvisReply): string | null {
   const by = reply.understood_by === 'local_model' ? 'local' : reply.understood_by === 'cloud_model' ? 'cloud' : null;
   if (!by) return null;
-  return reply.ok ? `Understood by the ${by} AI · facts from the house sensors` : `Understood by the ${by} AI`;
+  const why = by === 'cloud' && reply.fallback ? ` because the local AI ${FALLBACK_WHY[reply.fallback.reason] ?? 'could not answer'}` : '';
+  return reply.ok ? `Understood by the ${by} AI${why} · facts from the house sensors` : `Understood by the ${by} AI${why}`;
 }

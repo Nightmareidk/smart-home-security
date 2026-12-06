@@ -326,7 +326,8 @@ class Provider(Protocol):
     name: str
     location: Literal["local", "cloud"]
 
-    async def choose(self, question: str) -> Choice: ...  # raises LlmError
+    # Raises LlmError. timeout: this question's share of the time (intelligence.py), never more than the provider's own.
+    async def choose(self, question: str, timeout: float | None = None) -> Choice: ...
 
     def status(self) -> dict: ...
 
@@ -356,19 +357,24 @@ class OllamaProvider:
         """For the app. state: unknown (not used yet), starting, ready or unavailable. problem: a Reason, never error text."""
         return {"provider": self.name, "location": self.location, "model": self._settings.llm_local_model, "state": self._state, "problem": self._problem}
 
-    async def choose(self, question: str) -> Choice:
+    @property
+    def busy(self) -> bool:
+        return self._asking >= self._settings.llm_max_concurrent_requests
+
+    async def choose(self, question: str, timeout: float | None = None) -> Choice:
         if self._loading is not None and not self._loading.done():
             raise LlmError("starting")
-        if self._asking >= self._settings.llm_max_concurrent_requests:  # refused, not queued, so nothing can pile up
+        if self.busy:  # refused, not queued, so nothing can pile up
             raise LlmError("busy")
+        limit = self._settings.llm_timeout_seconds if timeout is None else min(timeout, self._settings.llm_timeout_seconds)
         self._asking += 1
         try:
-            body = await asyncio.wait_for(self._post(self._question(question)), self._settings.llm_timeout_seconds)
+            body = await asyncio.wait_for(self._post(self._question(question)), limit)
             choice, timing = read_choice(body)
         except TimeoutError:
             # Usually the model is being loaded, which takes about 10 seconds. Load it in the background, and answer
             # quickly meanwhile, instead of making every question wait.
-            log.warning("The language model did not answer within %s seconds.", self._settings.llm_timeout_seconds)
+            log.warning("The language model did not answer within %s seconds.", limit)
             self.start_loading()
             raise LlmError("timeout") from None
         except LlmError as e:
@@ -484,14 +490,19 @@ class GroqProvider:
     def start_loading(self) -> None:
         """Nothing to load, and no health check: Groq is only contacted for a user's question."""
 
-    async def choose(self, question: str) -> Choice:
+    @property
+    def busy(self) -> bool:
+        return self._asking >= self._settings.llm_cloud_max_concurrent_requests
+
+    async def choose(self, question: str, timeout: float | None = None) -> Choice:
         s = self._settings
         if not s.llm_cloud_allowed:
             raise LlmError("cloud_not_allowed")
         if s.llm_cloud_api_key is None:
             raise LlmError("no_key")
-        if self._asking >= s.llm_cloud_max_concurrent_requests:  # refused, not queued
+        if self.busy:  # refused, not queued
             raise LlmError("busy")
+        limit = s.llm_cloud_timeout_seconds if timeout is None else min(timeout, s.llm_cloud_timeout_seconds)
         if not self._may_send():
             self._usage["rate_limited"] += 1
             self._state, self._problem = "unavailable", "rate_limited"
@@ -500,10 +511,11 @@ class GroqProvider:
         self._sent.append(self._clock())
         self._usage["requests"] += 1
         try:
-            body = await asyncio.wait_for(self._post(self._question(question)), s.llm_cloud_timeout_seconds)
+            body = await asyncio.wait_for(self._post(self._question(question)), limit)
             choice, usage = read_groq_choice(body, s.llm_cloud_model)
         except TimeoutError:
-            log.warning("The cloud model did not answer within %s seconds.", s.llm_cloud_timeout_seconds)
+            # The question was sent and is counted: it cannot be called back, only no longer waited for.
+            log.warning("The cloud model did not answer within %s seconds.", limit)
             self._state, self._problem = "unavailable", "timeout"
             raise LlmError("timeout") from None
         except LlmError as e:
@@ -595,7 +607,8 @@ class GroqProvider:
 
 
 def make_provider(settings: Settings) -> Provider | None:
-    """The configured provider, or None when the language model is off. Only one is made: there is no fallback."""
+    """One provider, from llm_provider, or None when the language model is off. The server itself uses both, through
+    intelligence.py; this is for tools that measure one provider (tools/llm_eval.py)."""
     if not settings.llm_enabled:
         return None
     if settings.llm_provider == "ollama":

@@ -91,8 +91,35 @@ class Settings(BaseSettings):
     llm_cloud_requests_per_minute: Annotated[int, Field(ge=1, le=30)] = 4
     llm_cloud_requests_per_day: Annotated[int, Field(ge=1, le=1000)] = 200
 
+    # Intelligence modes (Stage 2.3.4, docs/JARVIS_LLM.md): local, cloud, auto (local first) or rules. This is only the
+    # starting mode: the app can change it, and its choice is saved, but only to a mode these settings allow.
+    # Empty: taken from llm_provider as before (ollama: local, groq: cloud). llm_enabled=false always means rules.
+    llm_mode: Literal["local", "cloud", "auto", "rules"] | None = None
+    # Automatic mode may send a question to the cloud when the local AI cannot answer, only when this AND
+    # llm_cloud_allowed are true. Explicit cloud mode does not need it.
+    llm_auto_cloud_fallback_allowed: bool = False
+    # All the model work for one question, in every mode, so a fallback never makes the reply later than this. The app
+    # and the voice program give up after 8 seconds; the rest is for the server.
+    llm_request_budget_seconds: Annotated[float, Field(gt=0, lt=8, allow_inf_nan=False)] = 6.0
+    # Automatic mode: the most time the local AI gets, and the least time worth giving the cloud after it.
+    llm_auto_local_seconds: Annotated[float, Field(gt=0, lt=8, allow_inf_nan=False)] = 2.5
+    llm_auto_min_cloud_seconds: Annotated[float, Field(gt=0, lt=8, allow_inf_nan=False)] = 2.0
+    # Changes of the mode from the app, for everyone together (every app has the same token).
+    llm_mode_changes_per_minute: Annotated[int, Field(ge=1, le=60)] = 10
+
     def fresh_seconds(self, source: ReadingSource) -> float:
         return self.reading_fresh_seconds_by_source.get(source, self.reading_fresh_seconds)
+
+    def configured_mode(self) -> str:
+        """The mode from these settings: before anything chosen in the app. Precedence is described in JARVIS_LLM.md."""
+        if not self.llm_enabled:
+            return "rules"
+        return self.llm_mode or ("cloud" if self.llm_provider == "groq" else "local")
+
+    @field_validator("llm_mode", mode="before")
+    @classmethod
+    def _empty_mode_is_no_mode(cls, mode):
+        return None if isinstance(mode, str) and not mode.strip() else mode
 
     @field_validator("llm_local_url")
     @classmethod

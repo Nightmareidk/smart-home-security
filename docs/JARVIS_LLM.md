@@ -1,12 +1,24 @@
-# JARVIS and its optional language model (local or cloud)
+# JARVIS and its optional language models (local, cloud or automatic)
 
 JARVIS understands typed and spoken sentences with fixed rules (`backend/app/jarvis.py`). It can also use a language
 model, either **on this laptop** (Ollama with Qwen3 1.7B, since Stage 2.3.2) or **in the cloud** (Groq with GPT-OSS 20B,
-since Stage 2.3.3). The model has one job: **for a question that the rules did not understand, choose which read-only
-house tool can answer it.** It never answers by itself and it never controls anything. It is off unless you turn it on,
-and the cloud is only used when you also allow it.
+since Stage 2.3.3). Since Stage 2.3.4 the app chooses between them in **Settings → Jarvis intelligence**, without a
+restart. A model has one job: **for a question that the rules did not understand, choose which read-only house tool can
+answer it.** It never answers by itself and it never controls anything. The models are off unless the server turns them
+on, and the cloud is only used when the server also allows it.
 
-## Local or cloud: what is different
+## The four intelligence modes
+
+| Mode | What a question the rules do not understand gets | Never |
+|---|---|---|
+| **Local AI** (recommended) | Ollama on this laptop. Nothing leaves the laptop | Groq |
+| **Cloud AI** | Groq, over the internet. Needs the server's permission and a key | Ollama |
+| **Automatic** | The local AI first. Groq only when the local AI could not answer for a technical reason, **and** the server allows the cloud **and** automatic cloud fallback, **and** enough time is left | Both at once, or a second fallback |
+| **Built-in rules only** | Nothing: "Sorry, I did not understand that ..." as before | Either model |
+
+In every mode the rules run first, commands and the questions the rules know never reach a model, the same nine
+read-only tools and the same answer code are used, and every safety rule stays the same. The mode only changes which
+model, if any, may choose the tool.
 
 | | Local (Ollama) | Cloud (Groq) |
 |---|---|---|
@@ -16,10 +28,6 @@ and the cloud is only used when you also allow it.
 | Cost | None | Free tier (no billing set up). It has limits per minute and per day |
 | Speed (measured, through the server) | About 0.24 s once loaded; about 11 s to load | About 0.72 s (most of it the internet) |
 | Accuracy on the 84 test questions | 78 / 84 | 76 / 84 (4 timeouts); 76 / 80 answered |
-| Turned on with | `HOME_LLM_PROVIDER=ollama` | `HOME_LLM_PROVIDER=groq` **and** `HOME_LLM_CLOUD_ALLOWED=true` and a key |
-
-Both use the same rules in front, the same nine tools, the same checks on the reply and the same answer code. Only one
-provider is used at a time, chosen in the settings. There is no automatic switching between them (that is Stage 2.3.4).
 
 ### Why Groq and not Gemini
 
@@ -27,6 +35,52 @@ Gemini was the plan, but the Google Cloud account had reached its limit of proje
 has a free tier without billing, a documented strict JSON-schema output for `openai/gpt-oss-20b` (the reply can only be
 one of the allowed shapes), and an OpenAI-style API that works with the `httpx` library the server already uses, so no
 new package was needed.
+
+## Automatic mode: local first
+
+Automatic mode is for availability, not for better answers: it does not make either model more accurate.
+
+| Situation | What happens |
+|---|---|
+| The rules understand the question | Answered by the rules. No model |
+| The local AI is ready | The local AI chooses (it gets at most 2.5 s) |
+| The local AI is still starting (loading the model) | The cloud, if allowed, straight away |
+| The local AI is known to be down (not running, model not installed, HTTP error) | The cloud, if allowed, straight away. The local AI is checked again in the background (at most every 15 s), so it is used again when it comes back |
+| The local AI took too long | The cloud, if allowed and at least 2 s are left |
+| The local AI's answer could not be checked (invalid) | It is not used. The cloud, if allowed and there is time |
+| The local AI answered "unsupported" or "action" | That answer stands. **Never sent to the cloud** |
+| The local AI is busy with another question | "The local AI is busy". Its one-at-a-time limit is not got round |
+| The cloud is not allowed, or fallback is not allowed, or there is no key | Never sent to the cloud. JARVIS says what was wrong with the local AI |
+| The cloud's limit is reached | No cloud request. "Neither the local AI nor the cloud AI could answer right now" |
+| Neither can answer | The same sentence. The rules and commands keep working |
+| A request to act, or for a password or key | Refused by the fixed checks before any model, as before |
+
+What does **not** cause a fallback: a different answer from another model, a "confidence", or the size of a model. A
+local answer that is valid but wrong (the wrong read-only tool) is not noticed and is not sent to the cloud; better
+tool choice is Stage 2.3.5.
+
+An answer the cloud chose after a local problem has the note "Understood by the cloud AI because the local AI was still
+starting / was too slow / could not answer · facts from the house sensors". The API answer then has
+`"fallback": {"from": "local", "reason": "..."}`.
+
+## One time limit for each question
+
+The app and the voice program give up after 8 seconds. So a question gets **one** budget for all model work
+(`HOME_LLM_REQUEST_BUDGET_SECONDS`, 6 s), counted from when the request arrived, in every mode:
+
+- Local or cloud mode: the model gets the rest of the budget (at most its own 6 s limit, as before).
+- Automatic mode: the local AI gets at most 2.5 s (`HOME_LLM_AUTO_LOCAL_SECONDS`); the cloud gets only what is left of
+  the 6 s, and is not asked if less than 2 s is left (`HOME_LLM_AUTO_MIN_CLOUD_SECONDS`). So the worst case is
+  2.5 + 3.5 = 6 s of model time, plus a few milliseconds for the rules and the answer.
+
+These come from the measurements: a ready local model answered in 0.27 s (P95 0.79 s), and Groq in 0.71 s (P95 1.34 s,
+highest 1.94 s, 80 questions). A question that has used up its time reaches no model. A provider that does not stop by
+itself is stopped 0.5 s after its limit.
+
+When a model is no longer waited for, its request is stopped from the server's side and its one-at-a-time place is
+given back. A cloud request that was already sent **cannot be called back**: Groq may still answer it, and it is counted
+against the limits. Operating-system delays and network problems can still make a real reply a little later; the tests
+measure the times (see Performance).
 
 ## How a sentence is handled
 
@@ -38,22 +92,38 @@ text from the app, chat.py or the voice program (speech is turned into text firs
        a question the rules know                -> the house tools -> jarvis_answers.py, as before
        a question about the past or a trend     -> "I only know the latest readings ...", as before
        a refusal (unlock, disarm, "not", later) -> the same refusal, as before
-       "unknown" (the rules did not understand) -> only now, and only if a model is on:
+       "unknown" (the rules did not understand) -> only now, and only if the mode is not "rules":
   -> two fixed checks, before any model:
        asks for a password, token, key or settings  -> refused ("I cannot share ...")
        asks to change something (turn, power, reset, unlock, ...) -> refused ("I have not done anything")
-  -> llm.py: the one configured provider gets ONLY the question and the fixed instructions
-       Ollama (local)  or  Groq (cloud: only if allowed, a key is set, and under the limits)
+  -> intelligence.py: the mode decides which model gets ONLY the question and the fixed instructions
+       local: Ollama | cloud: Groq (only if allowed and a key is set) | auto: Ollama, then maybe Groq once
   -> the model chooses: one read-only tool and its focus, "action", or "unsupported"
   -> llm.py checks the choice (anything else is refused)
   -> jarvis.py reads the house NOW with that tool, and jarvis_answers.py writes the answer
-  -> {"ok", "reply", "intent", "understood_by": "rules" | "local_model" | "cloud_model"}
+  -> {"ok", "reply", "intent", "understood_by": "rules" | "local_model" | "cloud_model", ["fallback"]}
 ```
 
-So the model can only choose **which** verified answer is given. The numbers, the freshness ("outdated", "saved before
-the server restarted"), the danger warnings and the wording all come from the same code as before.
+So a model can only choose **which** verified answer is given. The numbers, the freshness ("outdated", "saved before
+the server restarted"), the danger warnings and the wording all come from the same code.
 
-## The tools the model can choose
+### One JARVIS, whichever model
+
+Qwen3 and GPT-OSS write very differently, but neither writes anything the user sees. For the same choice and the same
+house, both give **word for word the same answer**; only the note under it says which one understood the question:
+
+```text
+You:    Is it chilly in there?
+JARVIS: The temperature is 24.1°C. It was last updated just now.
+        Understood by the local AI · facts from the house sensors      (or: ... the cloud AI ...)
+```
+
+The same is true for refusals ("I can only change something when you give me one exact command ...", "Sorry, I cannot
+answer that ...") and for problems, where only "local AI" or "cloud AI" differs. A test checks every tool and focus
+with nine different houses (fresh, outdated, invalid and missing readings, a saved danger, devices, the door, no
+connection, mold), and the browser checks compare the real answers of both pretend models.
+
+## The tools a model can choose
 
 | Tool | Focus values | The answer JARVIS gives (from `jarvis_answers.py`) |
 |---|---|---|
@@ -68,36 +138,37 @@ the server restarted"), the danger warnings and the wording all come from the sa
 | `get_house_summary` | none | All of the above, and what cannot be confirmed |
 
 The tools take no arguments. The focus only chooses which part of the answer is said, the same way the rules do.
-"Who is home" and questions about the past are not tools: the rules answer or refuse them as before.
+"Who is home" and questions about the past are not tools: the rules answer or refuse them as before. There is no tool
+for changing the mode: only the authenticated settings request below can change it.
 
-## Why the model can never act
+## Why a model can never act
 
-The safety comes from how the code is built, not from the prompt, and it is the same for both providers:
+The safety comes from how the code is built, not from the prompt, and it is the same in every mode:
 
 1. **Commands never reach a model.** Every command is recognised by the rules first, and a model is only asked about
-   sentences the rules call "unknown". A test checks this for every one of the command sentences.
+   sentences the rules call "unknown". Tests check this for the command sentences in every mode.
 2. **The model's choices are only read-only tools.** There is no tool for commands in the list, in the output format or
-   in the code that runs the choice. Ollama gets `OUTPUT_SCHEMA`. Groq gets `GROQ_SCHEMA` in strict mode: the same
-   choices, written so that Groq accepts them (an object at the top, and a `kind` that is the tool's name, `action` or
-   `unsupported`). Each tool still only allows its own focus values.
+   in the code that runs the choice. Ollama gets `OUTPUT_SCHEMA`; Groq gets `GROQ_SCHEMA` in strict mode (the same
+   choices). Each tool only allows its own focus values.
 3. **The reply is untrusted, even with HTTP 200.** `read_choice()` (Ollama) and `read_groq_choice()` (Groq) refuse
-   anything that is not exactly one allowed choice: other tools, extra fields, wrong types, markdown, text around the
-   JSON, a key twice, a cut-off answer, `tool_calls`, a refusal, more than one answer, another model's name, more than
-   500 characters or a reply over 64 KB. Both then use the same strict `Choice`. Groq's reasoning text, if it were sent,
-   is never read. No `eval`, no `exec`, no import from a name.
-4. **The provider never gets the Hub.** `llm.py` has no access to the house, the database, MQTT, settings or secrets.
-   Groq gets no tools of its own either: no web search, no code execution, no functions.
-5. **Tests try every possible choice** of either model after a dangerous question and check that nothing in the house
-   changed (`backend/tests/test_jarvis_llm.py`, `backend/tests/test_jarvis_cloud.py`).
+   anything that is not exactly one allowed choice. Both then use the same strict `Choice`. Groq's reasoning text, if it
+   were sent, is never read. No `eval`, no `exec`, no import from a name.
+4. **The providers and the mode manager never get the Hub.** `llm.py` and `intelligence.py` have no access to the house,
+   MQTT or secrets; `intelligence.py` only saves the mode in the settings table. Groq gets no tools of its own.
+5. **Tests try every possible choice** of either model, in every mode, including after a fallback, and check that
+   nothing in the house changed (`test_jarvis_llm.py`, `test_jarvis_cloud.py`, `test_jarvis_modes.py`).
+6. **Changing the mode never changes the house.** It only changes which model is asked next.
 
 So the worst a wrong or tricked model can do is choose the wrong read-only tool, and the answer is still true.
 
 ## What is sent (privacy)
 
-**Local (Ollama):** nothing leaves the laptop. The address must be `127.0.0.1`, `localhost` or `::1`.
+**Local and rules modes:** nothing leaves the laptop. Groq is never contacted. The local address must be `127.0.0.1`,
+`localhost` or `::1`.
 
-**Cloud (Groq):** one HTTPS request to `https://api.groq.com/openai/v1/chat/completions` (fixed in the code; no setting
-can change it) for each question that reaches the model, with exactly:
+**Cloud mode, and automatic mode only when the server allows the fallback:** one HTTPS request to
+`https://api.groq.com/openai/v1/chat/completions` (fixed in the code; no setting can change it) for each question that
+reaches Groq, with exactly:
 
 - the model name (`openai/gpt-oss-20b`),
 - the fixed instructions: the nine tool names and descriptions, the rules for choosing, and 11 made-up examples,
@@ -107,82 +178,181 @@ can change it) for each question that reaches the model, with exactly:
 - and your Groq key in the `Authorization` header.
 
 **Never sent:** sensor readings (temperature, humidity, soil, flame, gas), the door lock, security, alerts, camera
-pictures, faces, people, the database, earlier questions, the server's API token, MQTT logins or any other setting.
-The house is read **after** the model has chosen, on the laptop. Tests check the request's body and headers.
+pictures, faces, people, the database, earlier questions or answers, the server's API token, MQTT logins or any other
+setting. The house is read **after** the model has chosen, on the laptop. Tests check the request's body and headers,
+also for a fallback.
+
+The permission is checked again **right before every cloud request**, including a fallback, so a question that started
+before the mode changed cannot use the cloud afterwards. A request that was already sent cannot be called back.
 
 Please keep in mind:
 
 - **The question itself may be private.** Whatever you type or say goes to Groq if the rules do not understand it. The
   checks before the model refuse questions with words such as "password", "token" or "key", but **a word list cannot
-  find every private detail.** Do not put personal information in questions while the cloud is on.
+  find every private detail.** Do not put personal information in questions while the cloud can be used.
 - **What Groq does with it:** Groq's page "Your Data" (console.groq.com/docs/your-data, read on 6 December 2026) says that
   by default it does not keep inference requests, but that it may keep inputs and outputs for up to 30 days when it is
   troubleshooting errors or investigating abuse, and that Zero Data Retention can be turned on in its Data Controls
   settings. That page does not say whether API data is used for training. This project cannot check what Groq really
-  does; read Groq's current terms before turning the cloud on.
+  does, and did not change any Groq account setting; read Groq's current terms before allowing the cloud.
 - The request goes over HTTPS with the certificate checked. The computer's proxy settings are ignored, and redirects
   are not followed, so the key only goes to Groq's address.
+- The Settings screen shows this privacy text, and needs a second press, before Cloud AI or Automatic (with fallback
+  allowed) is chosen.
 
-## Turning it on and off
+## Settings and which one wins
 
-In the server's PowerShell window, before starting it (or put the same lines in `backend/.env`):
+The server's settings decide what is **allowed**; the app only chooses among the allowed modes. In order:
+
+1. `HOME_LLM_ENABLED=false` (the default): only the rules, whatever else is set or saved. The app can only choose
+   "Built-in rules only".
+2. The mode saved from the app (`jarvis.mode` in the settings table), **if the settings allow it now**.
+3. `HOME_LLM_MODE` (local, cloud, auto or rules).
+4. `HOME_LLM_PROVIDER`, the setting from before the modes: `ollama` means local, `groq` means cloud. So older setups
+   start exactly as before.
+
+Cloud mode can only be chosen with `HOME_LLM_CLOUD_ALLOWED=true` and a key. Automatic mode can always be chosen when the
+models are on, but it only uses the cloud with `HOME_LLM_CLOUD_ALLOWED=true`, `HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED=true`
+and a key. If an older setting says `groq` without permission, nothing is sent: JARVIS answers "the cloud AI is not
+allowed in the settings, so I did not send your question", and the mode information says the rules are really used.
 
 ```powershell
-# Local model
+# Local AI (the recommended mode when the models are on)
 $env:HOME_LLM_ENABLED = "true"
-$env:HOME_LLM_PROVIDER = "ollama"
+$env:HOME_LLM_MODE = "local"
 
-# Cloud model: all three, and HOME_LLM_CLOUD_API_KEY in backend\.env (never type the key in a shared window or a chat)
-$env:HOME_LLM_ENABLED = "true"
-$env:HOME_LLM_PROVIDER = "groq"
+# Allow the cloud (Cloud AI can then be chosen in the app). HOME_LLM_CLOUD_API_KEY must be in backend\.env
 $env:HOME_LLM_CLOUD_ALLOWED = "true"
+
+# Also allow automatic mode to use the cloud when the local AI cannot answer
+$env:HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED = "true"
 
 # Off (the default): JARVIS works exactly as before
 $env:HOME_LLM_ENABLED = "false"
 ```
 
-If `HOME_LLM_PROVIDER=groq` but `HOME_LLM_CLOUD_ALLOWED` is not `true`, **nothing is sent**: JARVIS uses its rules and
-the app says "Cloud processing disabled". If the key is missing, nothing is sent and the app says "Cloud AI key missing".
-The server starts in both cases.
-
 | Setting | Default | Why |
 |---|---|---|
-| `HOME_LLM_ENABLED` | false | Existing setups work without any model |
-| `HOME_LLM_PROVIDER` | ollama | `ollama` (local) or `groq` (cloud) |
+| `HOME_LLM_ENABLED` | false | Existing setups work without any model. Always wins |
+| `HOME_LLM_MODE` | (empty) | The starting mode: local, cloud, auto or rules. Empty: from `HOME_LLM_PROVIDER` |
+| `HOME_LLM_PROVIDER` | ollama | Older setting, used only when `HOME_LLM_MODE` is empty |
 | `HOME_LLM_LOCAL_URL` | http://127.0.0.1:11434 | Must be this computer |
 | `HOME_LLM_LOCAL_MODEL` | qwen3:1.7b | Letters, numbers and `._:-` only |
-| `HOME_LLM_TIMEOUT_SECONDS` | 6 | Local. Under 8: the app and the voice program give up after 8 seconds |
+| `HOME_LLM_TIMEOUT_SECONDS` | 6 | Local. Under 8 |
 | `HOME_LLM_CONTEXT_SIZE` | 2048 | Local. The prompt and question are about 820 tokens |
 | `HOME_LLM_MAX_OUTPUT_TOKENS` | 64 | Local. A choice is about 22 tokens |
 | `HOME_LLM_MAX_CONCURRENT_REQUESTS` | 1 | Local. More questions at once are answered "busy", not queued |
 | `HOME_LLM_KEEP_ALIVE` | 10m | Local. `0` unloads after every question. Never forever |
-| `HOME_LLM_CLOUD_ALLOWED` | false | The permission to send questions to the cloud |
+| `HOME_LLM_CLOUD_ALLOWED` | false | The permission to send questions to the cloud at all |
+| `HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED` | false | The separate permission for automatic mode to use the cloud |
 | `HOME_LLM_CLOUD_MODEL` | openai/gpt-oss-20b | The only approved model. Any other name is refused at start-up |
-| `HOME_LLM_CLOUD_API_KEY` | (none) | Your Groq key. Kept as a secret: never logged, never in the status or the app |
-| `HOME_LLM_CLOUD_REASONING_EFFORT` | low | low, medium or high. Low is enough to choose a tool, and is the fastest |
-| `HOME_LLM_CLOUD_TIMEOUT_SECONDS` | 6 | Under 8, like the local one |
-| `HOME_LLM_CLOUD_MAX_OUTPUT_TOKENS` | 256 | 64 to 1024. Reasoning tokens count too (see "Accuracy" for what was used) |
+| `HOME_LLM_CLOUD_API_KEY` | (none) | Your Groq key. Kept as a secret: never logged, never in the status, the mode or the app |
+| `HOME_LLM_CLOUD_REASONING_EFFORT` | low | low, medium or high |
+| `HOME_LLM_CLOUD_TIMEOUT_SECONDS` | 6 | Under 8 |
+| `HOME_LLM_CLOUD_MAX_OUTPUT_TOKENS` | 256 | 64 to 1024. Reasoning tokens count too |
 | `HOME_LLM_CLOUD_MAX_CONCURRENT_REQUESTS` | 1 | One at a time; more are answered "busy" |
-| `HOME_LLM_CLOUD_REQUESTS_PER_MINUTE` | 4 | Our own limit, under Groq's (see below) |
+| `HOME_LLM_CLOUD_REQUESTS_PER_MINUTE` | 4 | Our own limit, under Groq's. Shared by cloud mode and automatic fallback |
 | `HOME_LLM_CLOUD_REQUESTS_PER_DAY` | 200 | Our own limit, under Groq's. Counted since the server started |
+| `HOME_LLM_REQUEST_BUDGET_SECONDS` | 6 | All model work for one question, in every mode. Under 8 |
+| `HOME_LLM_AUTO_LOCAL_SECONDS` | 2.5 | Automatic mode: the local AI's share |
+| `HOME_LLM_AUTO_MIN_CLOUD_SECONDS` | 2 | Automatic mode: the least time worth giving the cloud |
+| `HOME_LLM_MODE_CHANGES_PER_MINUTE` | 10 | Mode changes from the app, for all apps together |
 
-The app's Jarvis tab shows one line under the title:
+A missing key or an unavailable model never stops the server: the rules always work. Wrong values (an unknown mode, a
+time of 8 seconds or more) stop the server at start-up with the setting's name, never its value.
 
-| Line | When |
+## Changing the mode in the app
+
+**Settings → Jarvis intelligence** shows the four modes, which one is selected, why a mode cannot be chosen ("Cloud
+processing is not allowed on the server (HOME_LLM_CLOUD_ALLOWED)", "The server has no cloud AI key", "The language
+models are turned off on the server"), the state of both models, and whether automatic cloud fallback is permitted.
+Choosing Cloud AI, or Automatic when it may use the cloud, first shows the privacy text and needs "Use Cloud AI" /
+"Use Automatic". The choice is only shown as saved ("Saved. Jarvis now uses ...") after the server has saved it. If the
+server refuses or cannot save, the screen says "Not changed" and reads the real mode again. While a change is being
+saved, the other choices wait. A server older than Stage 2.3.4 is told apart ("This server is older and has no
+intelligence modes").
+
+The **Jarvis tab** shows the mode ("Mode: Local AI", "Mode: Cloud AI", "Mode: Automatic · local first, cloud fallback
+permitted", "Mode: Automatic · local only, cloud fallback disabled", "Mode: Built-in rules only"; press it to open
+Settings) and, below it, the state of the model that is asked first (the lines from Stage 2.3.3, such as "Local AI
+ready · runs on this laptop" or "Cloud usage limit reached · using built-in rules"). Each answer keeps the note it got
+when it arrived, so changing the mode never relabels an earlier answer. Answers from the rules have no note.
+
+### What a mode change does to questions being answered
+
+- **New questions** use the new mode straight away. No server, broker, simulator or app restart is needed.
+- **A question already being answered** finishes with the model it started with, within its time limit, and is labelled
+  with the model that really chose its answer. It is answered once.
+- **No new model request starts from an old mode.** An automatic fallback only happens if the mode is *still* automatic
+  and the permissions *still* allow it at that moment. So switching to local or rules, or the server losing permission,
+  stops any fallback that has not been sent yet.
+- A cloud request that was already sent cannot be called back (see above).
+- Quick changes do not start load after load: the local model is only loaded in local and automatic mode, only when it
+  is not already loaded or loading, and a failed load is only tried again after 15 seconds.
+
+## The mode API
+
+Both need the API token (`Authorization: Bearer ...`), like every other request.
+
+`GET /api/jarvis/mode`:
+
+```json
+{
+  "llm_enabled": true, "configured": "local", "stored": "auto", "selected": "auto", "effective": "auto",
+  "notice": null, "cloud_allowed": true, "auto_cloud_fallback_allowed": false,
+  "auto_cloud_fallback": false, "auto_cloud_fallback_reason": "fallback_not_allowed",
+  "modes": {"local": {"allowed": true, "reason": null}, "cloud": {"allowed": true, "reason": null},
+            "auto": {"allowed": true, "reason": null}, "rules": {"allowed": true, "reason": null}},
+  "providers": {"local": {"provider": "ollama", "location": "local", "model": "qwen3:1.7b", "state": "ready", "problem": null, "busy": false},
+                "cloud": {"provider": "groq", "location": "cloud", "model": "openai/gpt-oss-20b", "state": "unknown", "problem": null, "busy": false,
+                          "usage": {"requests": 0, "prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0, "rate_limited": 0}}}
+}
+```
+
+- `configured`: from the server's settings. `stored`: saved from the app (kept even when it is not allowed now).
+  `selected`: what new questions use. `effective`: what is really used (cloud without permission or a key is "rules").
+  `notice`: `stored_not_allowed` or `stored_invalid` when the saved choice was not used.
+
+`PUT /api/jarvis/mode` with exactly `{"mode": "local" | "cloud" | "auto" | "rules"}`:
+
+| Answer | When |
 |---|---|
-| Built-in rules only | No model is on |
-| Local AI ready · runs on this laptop | The local model is loaded |
-| Local AI is starting · built-in rules meanwhile / Local AI unavailable · using built-in rules | Local problems |
-| Cloud AI on · questions may be sent to Groq | The cloud is allowed, but has not answered yet (a key alone proves nothing) |
-| Cloud AI available · questions may be sent to Groq | Groq answered the last question |
-| Cloud processing disabled · using built-in rules | Groq is chosen, but not allowed |
-| Cloud usage limit reached · using built-in rules | Groq's limit, or our own, was reached |
-| Cloud AI key missing / key not accepted / unavailable · using built-in rules | Other cloud problems |
+| 200 and the same information as GET | Saved and used for new questions |
+| 401 | No token or a wrong token |
+| 422 | Anything else: an unknown mode, another field (`cloud_allowed`, `api_key`, ...), a wrong type. Nothing changes |
+| 403 with `reason` | The server does not allow that mode (`llm_disabled`, `cloud_not_allowed`, `no_key`) |
+| 429 | More than `HOME_LLM_MODE_CHANGES_PER_MINUTE` changes in a minute |
+| 503 | The database did not save it, so the mode was not changed |
 
-An answer whose tool a model chose has a small note under it: "Understood by the local AI · facts from the house
-sensors" or "Understood by the cloud AI · facts from the house sensors". Answers from the rules have no note.
-`GET /api/jarvis/status` (with the token) returns the same information and, for the cloud, counts since the server
-started (requests, tokens, times a limit stopped a question). Never the key, a prompt, a setting or an error's text.
+`GET /api/jarvis/status` keeps its Stage 2.3.3 shape (`llm` is the model that is asked first, or
+`{"enabled": false}` in rules mode, so older apps keep working) and adds `mode` with the same information as above.
+
+**Who may change it.** Every app with the API token can change the mode, in the same way as it can lock the door or
+arm the system. The server has no separate users or administrators, so this is **not** an administrator-only setting.
+What the app can choose is still limited by the server's settings: no request can allow the cloud, set a key or turn
+the models on.
+
+## Status of each model
+
+| Local AI | Meaning |
+|---|---|
+| Turned off on the server | `HOME_LLM_ENABLED=false` |
+| Not used yet | Made, not loaded (for example in cloud or rules mode) |
+| Starting | The model is being loaded |
+| Ready | It loaded or answered. Never shown before that |
+| Not running · start Ollama / Model not installed / Too slow last time | Problems |
+| Busy with a question | It is answering another question |
+
+| Cloud AI | Meaning |
+|---|---|
+| Not allowed on the server | `HOME_LLM_CLOUD_ALLOWED` is not true |
+| No key on the server | No `HOME_LLM_CLOUD_API_KEY` |
+| Set up · not used yet | Allowed and a key is set, but nothing has been asked. **A key alone proves nothing** |
+| Available · answered last time | Groq answered the last question |
+| Key not accepted / Usage limit reached / Not reachable / Unavailable | Problems |
+
+There are no health checks: the cloud's state only changes when a user's question is sent, so the status never costs
+a request.
 
 ## Free tier and limits
 
@@ -194,37 +364,49 @@ are most of it), so **about 5 questions a minute** fit.
 
 What the server does about it:
 
-- Our own limits, below Groq's: 4 questions a minute and 200 a day by default, one at a time.
+- Our own limits, below Groq's: 4 questions a minute and 200 a day by default, one at a time. **Cloud mode and automatic
+  fallback share the same limits and counts.**
 - After each reply it reads Groq's headers. If there are not enough tokens left for another question, or no requests
   left for the day, it does not ask again until Groq's reset time.
 - After HTTP 429 it waits for `retry-after` (60 seconds if Groq does not say; never more than a day).
-- **Nothing is ever retried**, and there are no background or health-check requests: Groq is only contacted for a
-  user's question that the rules did not understand and that passed the checks.
-- While a limit applies, JARVIS answers at once with "the cloud AI usage limit has been reached", and its rules and
-  commands work as usual. No other provider is used instead.
+- **Changing the mode does not reset anything**: the counts, the waits and a 429's wait stay, because both models are
+  made once when the server starts and kept.
+- **Nothing is ever retried**, and there are no background or health-check requests.
 - Only the approved model can be chosen, and a reply from any other model is refused.
+- The counts start again when the server restarts (they are not saved), so the daily limit is only enforced for one
+  run of the server. Groq's own daily limit still applies.
 
-## When the model fails
+## When a model fails
 
 | What happened | What JARVIS does |
 |---|---|
-| Off | Exactly as before ("Sorry, I did not understand that ...") |
-| Groq chosen, but not allowed | "... the cloud AI is not allowed in the settings, so I did not send your question." Nothing is sent |
+| Rules mode, or models off | Exactly as before ("Sorry, I did not understand that ...") |
+| Cloud chosen by the older setting, but not allowed | "... the cloud AI is not allowed in the settings, so I did not send your question." Nothing is sent |
 | No key | "... the cloud AI has no key set up." Nothing is sent |
 | Key refused (HTTP 401 or 403) | "... the cloud AI did not accept its key." |
 | Usage limit (HTTP 429, or our own limit) | "... the cloud AI usage limit has been reached. Please try again later." |
 | No internet, name not found, bad certificate, connection lost | "... the cloud AI is not available right now." |
-| Ollama not running | "... the local AI is not available right now." |
+| Ollama not running | "... the local AI is not available right now." (automatic mode: the cloud, if allowed) |
 | Model not found (HTTP 404) | "... the local AI model is not installed." / "... the cloud AI model is not available." |
 | Other HTTP error (400, 413, 422, 5xx) | "... the AI had a problem." Only a reason code is kept, never the error's text |
-| No answer within 6 seconds | "... took too long ..." (the local model is then loaded in the background) |
-| Another question is being answered | "... is busy ..." straight away |
+| No answer in time | "... took too long ..." (the local model is then loaded in the background) |
+| Another question is being answered | "... is busy ..." straight away (no fallback) |
 | A reply that is not one allowed choice | "... gave an answer that I could not check, so I did not use it." |
+| Automatic mode: both could not answer | "... neither the local AI nor the cloud AI could answer right now." |
 | The model says "action" | "I can only change something when you give me one exact command ... I have not done anything." |
 | The model says "unsupported" | "Sorry, I cannot answer that. I can only tell you how things in the house are right now." |
 
 Commands, the questions the rules know, sensor messages and fire and gas alerts keep working in every case. Nothing
-is retried, nothing is made up, and a failed cloud question is never sent to another provider.
+is retried, nothing is made up, and only automatic mode (with both permissions) ever asks a second model.
+
+## Voice
+
+The voice program (`ai/jarvis`) sends the recognised text to `POST /api/jarvis` and reads out `"reply"`, within its own
+8 seconds. It has no mode setting of its own: it follows the server's mode automatically, so the same routing,
+permissions and time limit apply. The recording never leaves the laptop; only the recognised text of a question that
+the rules do not understand can go to Groq, in cloud mode or with an allowed automatic fallback. Speech recognition and
+text to speech were not changed. The checks of this stage used the voice program's `server.ask` (text), not real
+spoken audio.
 
 ## Performance (measured on the development laptop)
 
@@ -242,15 +424,35 @@ Local: Intel i5-12450HX, 7.7 GB RAM, RTX 4050 Laptop (6 GB), Ollama 0.40.21, qwe
 | Tokens per question | - | about 818 in, 22 out | about 1,405 in, 35 out (median; most 87, highest 126, of which reasoning 9 median, 99 highest) |
 | Laptop memory | - | about 1.5 GB GPU, about 2.4 GB RAM for Ollama | None |
 
-The server never waits for a model on its main loop. With either provider, sensor messages, fire and gas alerts and
-other requests are handled while a question waits (tested with a fire alarm during a slow answer: the critical alert
-came in about 1.6 s and other requests took under 0.03 s).
+Stage 2.3.4 (6 December 2026; an isolated server with the real simulator, the real Ollama and the real Groq; small
+samples, so treat them as examples, not averages):
 
-## Accuracy (the real models, measured)
+| Through the whole server (HTTP) | n | Median | Highest |
+|---|---|---|---|
+| Rules ("what is the temperature") | 20 | 0.001 s | 0.016 s |
+| Local mode, real Qwen3 (model loaded) | 10 | 0.240 s | 0.835 s |
+| Cloud mode, real Groq (one through the voice program) | 4 | 0.537 s | 0.903 s |
+| Automatic mode, local ready (the local AI answered every time) | 5 | 0.259 s | 0.798 s |
+| Automatic mode, local still starting, so straight to the real Groq | 1 | 0.782 s | |
+| Automatic mode, local too slow (2.5 s), then the real Groq | 1 | 3.98 s | |
+| Changing the mode (`PUT /api/jarvis/mode`) | 20 | 0.003 s | 0.017 s |
+| `/api/state` while the local AI was answering | 9 | 0.003 s | 0.016 s |
+
+The longest request measured was the fallback after a slow local AI: 3.98 s, under the 6 s budget and the app's 8 s.
+During that fallback a fire scenario was started: the critical alert was already there at the first check, 1.46 s after
+the scenario program was started (most of that is the program starting), long before the answer. In the backend tests
+the server's event loop never paused for more than 0.25 s while both models were being waited for.
+
+The server never waits for a model on its main loop. In every mode, sensor messages, fire and gas alerts and other
+requests are handled while a question waits.
+
+## Accuracy (the real models, measured in Stage 2.3.3)
 
 `backend/tools/llm_eval.py` asks the model directly, without the rules in front, so the rules cannot make a model look
 better. 25 questions were used to write the prompt; 84 other questions, with their expected results written before
-any run, were used to measure it. Both models got the same instructions (only the reply shape differs).
+any run, were used to measure it. Both models got the same instructions (only the reply shape differs). The models
+did not change in Stage 2.3.4, so the evaluation was not repeated (to save the free quota). Automatic mode was not
+evaluated separately and is not claimed to be more accurate.
 
 | 84 evaluation questions | Local Qwen3 1.7B | Cloud GPT-OSS 20B |
 |---|---|---|
@@ -279,86 +481,103 @@ Through all of JARVIS (`llm_eval.py jarvis`), with either model the rules answer
 16, and the model's path changed nothing in the house. Counting the final answer (the right tool, or a refusal where one
 was expected), both give 73 / 84: most of the misses are the rules' own answers, which are the same for both.
 
-## Start everything (development laptop)
+## Start everything from zero (development laptop)
 
 Use one PowerShell window for each, in the repo folder. No real key or password is written here.
 
 ```powershell
-# 1. The secured broker (docs/MQTT_SECURITY.md)
+# 1. The secured broker (docs/MQTT_SECURITY.md). Once: tools\secure_broker.py setup
 cd backend
 .\.venv\Scripts\python.exe tools\secure_broker.py run
 
-# 2. Load the server's MQTT login into the server's window (made by secure_broker.py setup)
+# 2. The server's window: load the server's MQTT login (made by secure_broker.py setup)
 cd backend
 function Import-MqttLogin($name) { Get-Content "$env:LOCALAPPDATA\jarvis-data\mqtt\$name.env" | ForEach-Object { $key, $value = $_ -split '=', 2; Set-Item "Env:$key" $value } }
 Import-MqttLogin server
 
-# 3a. Local model: Ollama must be running with the model (ollama list)
+# 3. Choose what the server allows (same window). Then the mode itself is chosen in the app's Settings.
+#    a. Local AI only (Ollama must be running with the model: ollama list)
 $env:HOME_LLM_ENABLED = "true"
-$env:HOME_LLM_PROVIDER = "ollama"
-
-# 3b. OR the cloud model: HOME_LLM_CLOUD_API_KEY must already be in backend\.env
-$env:HOME_LLM_ENABLED = "true"
-$env:HOME_LLM_PROVIDER = "groq"
+$env:HOME_LLM_MODE = "local"
+#    b. Also allow Cloud AI (HOME_LLM_CLOUD_API_KEY must already be in backend\.env)
 $env:HOME_LLM_CLOUD_ALLOWED = "true"
-# Check that the key is set, without showing it:
-(Select-String -Path .env -Pattern '^HOME_LLM_CLOUD_API_KEY=.+' -Quiet)
+(Select-String -Path .env -Pattern '^HOME_LLM_CLOUD_API_KEY=.+' -Quiet)   # True if a key is set; never shows it
+#    c. Also allow automatic mode to use the cloud when the local AI cannot answer
+$env:HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED = "true"
+#    d. Or start in another mode: "cloud", "auto" or "rules" (only allowed ones; the app can change it later)
+$env:HOME_LLM_MODE = "auto"
 
-# 4. The server (same window as 2 and 3)
+# 4. The server (same window)
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # 5. The pretend house (new window)
 cd simulator
 ..\backend\.venv\Scripts\python.exe sim.py --login "$env:LOCALAPPDATA\jarvis-data\mqtt\simulator.json"
 
-# 6. The app (new window)
+# 6. The app (new window), then open Settings -> Jarvis intelligence
 cd frontend
 npx expo start --web --port 8090
 
-# 7. The cloud evaluation (new window; sends the 84 made-up questions to Groq, about 19 minutes, about 120,000 tokens)
-cd backend
-.\.venv\Scripts\python.exe tools\llm_eval.py eval --provider groq --allow-cloud
-.\.venv\Scripts\python.exe tools\llm_eval.py jarvis --provider groq --allow-cloud   # through all of JARVIS
-.\.venv\Scripts\python.exe tools\llm_eval.py eval                                     # the local model, for comparison
-
-# 8. The status of the model in use, and one question (any window, with your API token)
+# 7. The mode from PowerShell (any window, with your API token)
 $h = @{ Authorization = "Bearer $env:HOME_API_TOKEN" }
-Invoke-RestMethod http://127.0.0.1:8000/api/jarvis/status -Headers $h | ConvertTo-Json -Depth 4
+Invoke-RestMethod http://127.0.0.1:8000/api/jarvis/mode -Headers $h | ConvertTo-Json -Depth 5
+Invoke-RestMethod http://127.0.0.1:8000/api/jarvis/mode -Method Put -Headers $h -ContentType application/json -Body '{"mode":"local"}' | Select-Object selected, effective
+Invoke-RestMethod http://127.0.0.1:8000/api/jarvis/mode -Method Put -Headers $h -ContentType application/json -Body '{"mode":"auto"}' | Select-Object selected, effective, auto_cloud_fallback
+Invoke-RestMethod http://127.0.0.1:8000/api/jarvis/mode -Method Put -Headers $h -ContentType application/json -Body '{"mode":"rules"}' | Select-Object selected
+
+# 8. One question, and who understood it
 Invoke-RestMethod http://127.0.0.1:8000/api/jarvis -Method Post -Headers $h -ContentType application/json -Body '{"text":"is it chilly in there"}'
 
-# 9. Turn the cloud off: stop the server (Ctrl+C) in its window, then start it again without the cloud
-Remove-Item Env:HOME_LLM_CLOUD_ALLOWED
-Remove-Item Env:HOME_LLM_PROVIDER
+# 9. Take the cloud away: stop the server (Ctrl+C), then start it again without the permissions.
+#    A saved Cloud AI choice is then not used (the settings decide), and nothing is sent to Groq.
+Remove-Item Env:HOME_LLM_CLOUD_ALLOWED, Env:HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED -ErrorAction SilentlyContinue
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# 10. Turn every model off
-Remove-Item Env:HOME_LLM_ENABLED
+# 10. Turn every model off (the rules only, whatever is saved)
+Remove-Item Env:HOME_LLM_ENABLED, Env:HOME_LLM_MODE -ErrorAction SilentlyContinue
+```
+
+The model measurements (they send made-up questions only; the cloud ones use the free quota):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe tools\llm_eval.py eval                                     # the local model
+.\.venv\Scripts\python.exe tools\llm_eval.py eval --provider groq --allow-cloud       # about 19 minutes, about 120,000 tokens
+.\.venv\Scripts\python.exe tools\llm_eval.py jarvis --provider groq --allow-cloud     # through all of JARVIS
 ```
 
 ## Troubleshooting
 
 | Problem | Check |
 |---|---|
-| "Local AI unavailable" | Is Ollama running? `Invoke-RestMethod http://127.0.0.1:11434/api/version` |
+| Settings: "This server is older and has no intelligence modes" | The server is from before Stage 2.3.4: update and restart it |
+| A mode cannot be chosen | The reason is shown under it. Only the server's settings (above) can allow it |
+| "Not changed. Too many requests" | More than 10 changes a minute. Wait a minute |
+| "Mode: Automatic · local only, cloud fallback disabled" | `HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED` (and `HOME_LLM_CLOUD_ALLOWED`) are not `true` |
+| "Local AI unavailable" / "Not running" | Is Ollama running? `Invoke-RestMethod http://127.0.0.1:11434/api/version` |
 | "model not installed" | `ollama list`. The name must match `HOME_LLM_LOCAL_MODEL` exactly |
 | "still starting" for long | Loading takes about 10 s. `ollama ps` shows when it is loaded. Low RAM makes it slower |
 | "Cloud processing disabled" | `HOME_LLM_CLOUD_ALLOWED` is not `true` in the server's window or `backend\.env` |
 | "Cloud AI key missing" / "key not accepted" | `HOME_LLM_CLOUD_API_KEY` in `backend\.env`: one word, no spaces or quotes. Make a new key on console.groq.com if it was revoked |
-| "Cloud usage limit reached" | Wait (Groq's minute limit resets within a minute; the daily one within a day). The status shows the counts |
+| "Cloud usage limit reached" | Wait (Groq's minute limit resets within a minute; the daily one within a day). Changing the mode does not reset it |
 | "Cloud AI unavailable" | Internet, firewall or a proxy that blocks api.groq.com (the server ignores the proxy settings) |
-| Server does not start | The error names the setting. A key is never shown in it. The local URL must be this computer; timeouts must be under 8 |
+| Server does not start | The error names the setting. A key is never shown in it. The local URL must be this computer; times must be under 8 |
 
 ## Known limits
 
 - **The rules go first.** A question the rules misunderstand is never sent to a model. For example "How much moisture is
   in the air?" is answered with the soil, as before (a tool-choice improvement planned for Stage 2.3.5).
+- **Automatic mode only falls back after technical problems.** A valid but wrong local answer is not noticed.
 - **One tool per question**, and **no memory** of earlier questions.
 - **Either model makes mistakes** (see Accuracy). A mistake gives a true answer to a slightly different question.
 - **The checks before the model use word lists.** Some wordings get past them ("crank up the fan" is sent to the model,
   which then says "action"), and some harmless questions are refused because they contain a word such as "reset".
 - **Cloud:** the question leaves the laptop; it needs internet; the free limits are small (about 5 questions a minute);
-  our own day count starts again when the server restarts; and Groq could change its limits, models or terms.
-- The voice program, camera AI and face recognition were not changed. With the cloud on, the text of a spoken question
-  (never the recording) is sent to Groq.
+  our own counts start again when the server restarts; and Groq could change its limits, models or terms.
+- **Anyone with the API token can change the mode** (there are no administrator accounts). The server's settings still
+  limit what can be chosen.
+- A cloud request that was already sent cannot be called back when the mode changes.
+- The voice program, camera AI and face recognition were not changed. With the cloud allowed, the text of a spoken
+  question (never the recording) can be sent to Groq.
 - **No model is a safety system.** Fire, gas, the alarm and the door are decided by the rules in the server, never by a
   model. This is a student prototype, not a certified safety or security system.

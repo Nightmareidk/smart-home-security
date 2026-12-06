@@ -45,6 +45,12 @@ class JarvisRequest(Strict):
     text: str = Field(min_length=1, max_length=200)
 
 
+class JarvisModeRequest(Strict):
+    """Only the mode. Permission for the cloud, a key or any other setting can never be sent from the app."""
+
+    mode: Literal["local", "cloud", "auto", "rules"]
+
+
 class LabResult(Strict):
     result: Literal["detected", "not_detected", "inconclusive"]
     target: str = Field(min_length=1, max_length=80)

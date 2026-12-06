@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
 
+import { IntelligenceSettings } from '@/components/intelligence-settings';
 import { Button, Card, Label, Muted, Screen, Title } from '@/components/ui';
 import { ApiError, createApi } from '@/lib/api';
 import { useConnection } from '@/lib/connection';
@@ -9,7 +10,7 @@ import { versionLabel } from '@/version';
 import { colors, radius } from '@/theme';
 
 export default function Settings() {
-  const { config, saveConfig } = useConnection();
+  const { config, saveConfig, api } = useConnection();
   const router = useRouter();
   const [url, setUrl] = useState(config?.url ?? 'http://');
   const [token, setToken] = useState(config?.token ?? '');
@@ -83,6 +84,8 @@ export default function Settings() {
       <Button label={busy ? 'Testing…' : 'Test connection'} tone="quiet" disabled={!valid || busy} onPress={test} />
       <Button label="Save" disabled={!valid || busy} onPress={save} />
       {config ? <Button label="Close" tone="quiet" onPress={() => router.back()} /> : null}
+      {/* Uses the saved server, so it appears once a server has been saved. */}
+      {api ? <IntelligenceSettings key={`${config?.url}|${config?.token}`} api={api} /> : null}
       <Muted>Smart Home · {versionLabel()}</Muted>
     </Screen>
   );

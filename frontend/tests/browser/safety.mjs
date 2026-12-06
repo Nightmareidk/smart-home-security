@@ -6,6 +6,7 @@
 import { climateChecks } from './climate.mjs';
 import { cloudChecks } from './cloud.mjs';
 import { llmChecks } from './llm.mjs';
+import { modeChecks } from './modes.mjs';
 import { mqttChecks } from './mqtt.mjs';
 import { reliabilityChecks } from './reliability.mjs';
 import { database, runPython, scenario, sleep, startBoards, startBroker, startServer, startSimulator, stop, TOKEN, url } from './harness.mjs';
@@ -781,6 +782,10 @@ c.commit()`,
   });
   await cloudChecks({
     ...ctx, words, server, until, see, restart, normal, beat, open, tab,
+    commands: () => boards.commands,
+  });
+  await modeChecks({
+    ...ctx, words, server, until, see, restart, normal, beat, open, tab, problemsOnPage,
     commands: () => boards.commands,
   });
   beat(null);

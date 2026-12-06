@@ -16,6 +16,7 @@ ANSWERS = {
     "anything burning in there": {"kind": "get_fire_and_gas_status", "focus": "none"},
     "crank up the fan": {"kind": "action"},
     "take your time and tell me about the house": {"kind": "get_house_summary", "focus": "none"},
+    "think slowly about the house": {"kind": "get_house_summary", "focus": "none"},  # fast here: the local AI is the slow one
 }
 SLOW = {"take your time and tell me about the house": 3.0}  # seconds, to check that nothing else waits for it
 LIMITED = "use up the cloud limit"  # answered with a 429, as Groq does when the free limit is reached

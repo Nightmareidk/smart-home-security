@@ -16,14 +16,19 @@ and the words of the answer come from jarvis_answers.py.
 
 A language model (llm.py) is only asked about a sentence that the rules here did not understand at all, and only to
 choose a read-only tool. It never sees a command: every command, and every question the rules know, is handled exactly
-as before. Whatever it chooses, the answer is written by the same code as for the rules.
+as before. Whatever it chooses, the answer is written by the same code as for the rules, so the local and the cloud AI
+give the same words for the same choice: only the note about who understood the question differs.
+
+Which model is asked depends on the intelligence mode (intelligence.py): local, cloud, automatic (local first) or rules.
 """
 import logging
 import re
+import time
 from dataclasses import dataclass
 
 from . import jarvis_answers as answers
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused, ToggleRefused
+from .intelligence import Intelligence, Outcome
 from .llm import Choice, LlmError, Provider
 from .models import ActuatorCommand, DoorCommand
 
@@ -70,6 +75,7 @@ class Reply:
     text: str
     intent: str
     understood_by: str = "rules"  # or "local_model" or "cloud_model": that language model chose the tool
+    fallback: str | None = None  # automatic mode: why the local AI did not answer before the cloud did
 
 
 # ---------------------------------------------------------------- commands
@@ -470,6 +476,9 @@ def _problems(ai: str) -> dict[str, str]:
 
 MODEL_PROBLEMS = _problems("local AI")  # the same words as in Stage 2.3.2
 CLOUD_PROBLEMS = _problems("cloud AI")
+# Automatic mode, when the local AI could not answer and then the cloud could not either.
+BOTH_PROBLEM = f"{_SORRY}, and neither the local AI nor the cloud AI could answer right now. Please try again in a few seconds. {_HELP}"
+UNKNOWN_TEXT = "Sorry, I did not understand that. Say help to hear what I can do."
 
 
 def problem_text(reason: str, location: str) -> str:
@@ -501,33 +510,53 @@ def intent_for(choice: Choice) -> Intent:
     raise ValueError(f"No answer for {choice.tool}")  # cannot happen: Choice only allows the tools above
 
 
-async def _ask_model(hub: Hub, text: str, llm: Provider) -> Reply:
+async def _ask_one_provider(llm: Provider, question: str) -> Outcome:
+    """One provider on its own, as before the modes (tools/llm_eval.py and older tests use this)."""
+    location = "cloud" if llm.location == "cloud" else "local"
+    try:
+        return Outcome(location, choice=await llm.choose(question))
+    except LlmError as e:
+        return Outcome(location, reason=e.reason)
+    except Exception:  # a broken provider must never break JARVIS
+        log.exception("The language model failed")
+        return Outcome(location, reason="error")
+
+
+async def _ask_model(hub: Hub, text: str, llm: "Intelligence | Provider", started: float) -> Reply:
     t = re.sub(f"^{POLITE_START}", "", normalise(text))
     if MODEL_SECRET_WORDS.search(t):
         return Reply(False, MODEL_SECRETS, "rejected")
     if MODEL_ACTION_WORDS.search(t) or (not QUESTION.match(t) and MODEL_ORDER_WORDS.search(t)):
         return Reply(False, MODEL_GUARD_ACTION, "rejected")
-    location = "cloud" if llm.location == "cloud" else "local"
-    by = f"{location}_model"
-    try:
-        choice = await llm.choose(" ".join(text.split())[:200])
-    except LlmError as e:
-        return Reply(False, problem_text(e.reason, location), "unknown")
-    except Exception:  # a broken provider must never break JARVIS
-        log.exception("The language model failed")
-        return Reply(False, problem_text("error", location), "unknown")
+    question = " ".join(text.split())[:200]
+    if isinstance(llm, Intelligence):
+        outcome = await llm.ask(question, time.monotonic() - started)
+        if outcome is None:  # the mode was changed to the rules meanwhile
+            return Reply(False, UNKNOWN_TEXT, "unknown")
+    else:
+        outcome = await _ask_one_provider(llm, question)
+    return _reply_for(hub, outcome)
+
+
+def _reply_for(hub: Hub, outcome: Outcome) -> Reply:
+    """The reply, from what the model chose. The label is the model that really chose, never the mode at the time."""
+    if outcome.choice is None:
+        text = BOTH_PROBLEM if outcome.both else problem_text(outcome.reason, outcome.location)
+        return Reply(False, text, "unknown")
+    by, choice = f"{outcome.location}_model", outcome.choice
     if choice.intent == "action":
-        return Reply(False, MODEL_ACTION, "rejected", by)
+        return Reply(False, MODEL_ACTION, "rejected", by, outcome.fallback)
     if choice.intent == "unsupported":
-        return Reply(False, MODEL_UNSUPPORTED, "unknown", by)
+        return Reply(False, MODEL_UNSUPPORTED, "unknown", by, outcome.fallback)
     intent = intent_for(choice)
-    return Reply(True, _answer(hub, intent), intent.kind, by)  # the house is read now, after the model chose
+    return Reply(True, _answer(hub, intent), intent.kind, by, outcome.fallback)  # the house is read now, after the choice
 
 
-async def run(hub: Hub, text: str, llm: Provider | None = None) -> Reply:
+async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None) -> Reply:
+    started = time.monotonic()  # the shared deadline for all model work on this question starts here
     intent = interpret(text)
-    if intent.kind == "unknown" and llm is not None:
-        return await _ask_model(hub, text, llm)
+    if intent.kind == "unknown" and llm is not None and getattr(llm, "uses_model", True):
+        return await _ask_model(hub, text, llm, started)
     kind = intent.kind
     answer = _answer(hub, intent)
     if answer is not None:
@@ -538,7 +567,7 @@ async def run(hub: Hub, text: str, llm: Provider | None = None) -> Reply:
         if kind == "help":
             return Reply(True, HELP_TEXT, kind)
         if kind == "unknown":
-            return Reply(False, "Sorry, I did not understand that. Say help to hear what I can do.", kind)
+            return Reply(False, UNKNOWN_TEXT, kind)
         if kind == "rejected":
             return Reply(False, REJECTED[intent.reason], kind)
         if kind == "history":

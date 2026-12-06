@@ -12,3 +12,5 @@ def fresh_rate_limit():
     main = sys.modules.get("app.main")
     if main is not None:
         main._hits.clear()
+        if hasattr(main, "_off_mode_changes"):  # JARVIS mode changes while the models are off
+            main._off_mode_changes.clear()

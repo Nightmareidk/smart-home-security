@@ -7,6 +7,8 @@ import type {
   AnalyticsRange,
   CriticalPage,
   HomeSnapshot,
+  JarvisMode,
+  JarvisModeInfo,
   JarvisReply,
   JarvisStatus,
   LabResult,
@@ -72,6 +74,7 @@ export function createApi(baseUrl: string, token: string) {
   }
 
   const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+  const put = <T>(path: string, body: unknown) => request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
   return {
     health: () => request<{ ok: boolean; mqtt: boolean }>('/api/health'),
@@ -90,6 +93,10 @@ export function createApi(baseUrl: string, token: string) {
     setArmed: (armed: boolean) => post('/api/armed', { armed }),
     jarvis: (text: string) => post<JarvisReply>('/api/jarvis', { text }),
     jarvisStatus: () => request<JarvisStatus>('/api/jarvis/status'),
+    /** A server older than Stage 2.3.4 answers 404. */
+    jarvisMode: () => request<JarvisModeInfo>('/api/jarvis/mode'),
+    /** Only the mode is sent. The server decides if it is allowed (403) and answers with what it really uses. */
+    setJarvisMode: (mode: JarvisMode) => put<JarvisModeInfo>('/api/jarvis/mode', { mode }),
     labResults: () => request<LabResult[]>('/api/lab-results'),
     addLabResult: (r: { result: LabResult['result']; target: string; notes: string; author: string }) =>
       post<{ id: number }>('/api/lab-results', r),
