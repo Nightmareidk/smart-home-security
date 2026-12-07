@@ -464,3 +464,36 @@ def summary(house: dict) -> str:
 def people(found: list[dict]) -> str:
     home = [p["name"].title() for p in found if p["present"]]
     return f"{join(home)} {'is' if len(home) == 1 else 'are'} home." if home else "I have not recognised anyone at home."
+
+
+# ---------------------------------------------------------------- asking what was meant
+# What each clarification option is called, and a whole question that the rules understand for it (a test checks that each
+# example gets exactly that option's tool and focus). JARVIS has no memory of the last question yet, so it asks the user to
+# ask again in full instead of waiting for a one-word answer.
+CLARIFY = {
+    "temperature": ("the temperature", "What is the temperature?"),
+    "humidity": ("the humidity in the air", "What is the humidity?"),
+    "air_quality": ("the air quality", "What is the air quality?"),
+    "pressure": ("the air pressure", "What is the air pressure?"),
+    "mold": ("the mold risk", "Is there a mold risk?"),
+    "room": ("the temperature and humidity of the room", "What are the room conditions?"),
+    "plants": ("the soil moisture of your plants", "How are my plants?"),
+    "devices": ("which devices are on", "Which devices are on?"),
+    **{device: (f"the {name}", f"Is the {name} on?") for device, name in DEVICES.items()},
+    "door": ("the door lock", "Is the door locked?"),
+    "security": ("the security system", "Is security armed?"),
+    "fire_and_gas": ("the fire and gas sensors", "Is there a fire or gas danger?"),
+    "alerts": ("the open alerts", "Are there any alerts?"),
+    "connectivity": ("the connections and sensor updates", "Are the sensors connected?"),
+    "summary": ("a summary of the whole house", "Give me a status report."),
+}
+WHICH_DEVICE = ("fan", "growlight", "pump")  # the examples when it is not clear which device was meant
+
+
+def clarification(options: tuple[str, ...]) -> tuple[str, list[str]]:
+    """The question back, and the whole questions it suggests. Only these words: never a model's text."""
+    if options == ("device",):
+        examples = [CLARIFY[d][1] for d in WHICH_DEVICE]
+        return f'Which device do you mean? Try asking about one device, such as "{examples[0]}", "{examples[1]}" or "{examples[2]}"', examples
+    (a, x), (b, y) = CLARIFY[options[0]], CLARIFY[options[1]]
+    return f'Do you mean {a} or {b}? Try asking "{x}" or "{y}"', [x, y]

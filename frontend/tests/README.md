@@ -64,6 +64,14 @@ only, that earlier answers keep their labels, that both models give the same wor
 across mode changes, the token and the allowed modes, a refused change, a fire alarm during a slow answer, recovery
 of the local model, and the layout at 320 to 1280 pixels.
 
+`browser/nlu.mjs` has the checks whose names start with `N`: how JARVIS understands a sentence (Stage 2.3.5), with
+the same pretend models. Clear questions stay with the rules; weak keyword matches go to the selected model (local,
+cloud or automatic), or get a question back in rules-only mode; air humidity and soil moisture, and the plant lamp and
+the plants, are told apart; secrets, orders that are not exact commands, stories and questions about the past are
+refused before any model, with nothing sent to the pretend cloud; a question back shows buttons that only fill the
+message box; both models give the same words; a fire alarm during a slow answer; exact commands still work; and the
+question back fits 320 to 1280 pixels. To run only these: `$env:ONLY = '^N'`.
+
 `browser/reliability.mjs` has the checks whose names start with `R`: invalid flame, gas and soil readings, dangers
 that survive a restart of the server, and toggle. `R60` uses the real simulator. **They do not test a real alarm.**
 

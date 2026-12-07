@@ -87,5 +87,21 @@ export function understoodNote(reply: JarvisReply): string | null {
   const by = reply.understood_by === 'local_model' ? 'local' : reply.understood_by === 'cloud_model' ? 'cloud' : null;
   if (!by) return null;
   const why = by === 'cloud' && reply.fallback ? ` because the local AI ${FALLBACK_WHY[reply.fallback.reason] ?? 'could not answer'}` : '';
+  if (isQuestionBack(reply)) return `The ${by} AI found two possible meanings${why}`;
   return reply.ok ? `Understood by the ${by} AI${why} · facts from the house sensors` : `Understood by the ${by} AI${why}`;
+}
+
+/** JARVIS asks what was meant instead of guessing (Stage 2.3.5). Not a failure, so it is not shown as one. */
+export function isQuestionBack(reply: JarvisReply): boolean {
+  return reply.intent === 'ambiguous';
+}
+
+/** The whole questions JARVIS suggests with a question back. Only text, at most three, and never sent by themselves:
+ * choosing one only puts it in the message box. An older server sends none. */
+export function suggestionsOf(reply: JarvisReply): string[] {
+  if (!isQuestionBack(reply) || !Array.isArray(reply.suggestions)) return [];
+  return reply.suggestions
+    .filter((s): s is string => typeof s === 'string' && s.trim().length > 0 && s.length <= 200)
+    .map((s) => s.trim())
+    .slice(0, 3);
 }

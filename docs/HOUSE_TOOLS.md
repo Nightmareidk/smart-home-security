@@ -6,6 +6,12 @@ trusts them, and how a language model uses the same facts. Since Stage 2.3.2 an 
 (`docs/JARVIS_LLM.md`). Since Stage 2.3.4 the intelligence mode decides which of them may be asked. Neither ever gets
 their results, and both get the same answer, word for word, for the same choice.
 
+Since Stage 2.3.5 a model is also asked when the rules only matched loose keywords of two different things (a "weak"
+match, such as "Is the lamp for the plants on?"), and JARVIS can ask back which of two things was meant. Each question
+back is one of these tools with one focus (`llm.CLARIFY_OPTIONS`). The tools themselves did not change; the models'
+descriptions of them now say what each one is **not**, where two are easily mixed up (air or soil, the grow light or the
+plants, the siren or the alerts, the door lock or security). See `docs/JARVIS_LLM.md`, "Tool boundaries".
+
 ## The idea
 
 Finding the facts, choosing the words, and understanding the question are three separate jobs:

@@ -51,6 +51,9 @@ def read(tool: str, focus: str = "none") -> Choice:
 
 EVERY_CHOICE = [read(tool, focus) for tool, focuses in TOOL_FOCUS.items() for focus in focuses] + [
     Choice(intent="action"), Choice(intent="unsupported"),
+] + [  # Stage 2.3.5: a clarification is also a possible choice. Like every other one, it can only lead to words.
+    Choice(intent="ambiguous", options=pair)
+    for pair in (("humidity", "plants"), ("door", "security"), ("buzzer", "alerts"), ("growlight", "plants"), ("summary", "connectivity"))
 ]
 
 

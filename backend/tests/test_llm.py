@@ -140,8 +140,12 @@ def test_the_output_schema_only_allows_known_tools_and_their_own_focus():
     read = {b["properties"]["tool"]["enum"][0]: b["properties"]["focus"]["enum"] for b in branches if "tool" in b["properties"]}
     assert read == {tool: list(focus) for tool, focus in llm.TOOL_FOCUS.items()}
     assert all(b["additionalProperties"] is False for b in branches)
-    [other] = [b for b in branches if "tool" not in b["properties"]]
+    # Stage 2.3.5 added one branch: a clarification with exactly two of the fixed options, and nothing else.
+    [other, clarify] = [b for b in branches if "tool" not in b["properties"]]
     assert other["properties"]["intent"]["enum"] == ["action", "unsupported"]
+    assert clarify["properties"]["intent"]["enum"] == ["ambiguous"]
+    assert clarify["required"] == ["intent", "first", "second"] == list(clarify["properties"])
+    assert clarify["properties"]["first"]["enum"] == clarify["properties"]["second"]["enum"] == list(llm.CLARIFY_OPTIONS)
 
 
 # ---------------------------------------------------------------- what comes back

@@ -150,10 +150,16 @@ def test_the_cloud_answer_is_the_same_one_the_rules_give(house, key):
 
 
 def test_an_action_the_word_check_misses_reaches_the_cloud_but_cannot_do_anything(house):
-    """The word check is a list, so some wordings get past it. The cloud then sees the question, but can only choose."""
+    """The word check is a list, so some wordings get past it. The cloud then sees the question, but can only choose.
+
+    Stage 2.3.5: this used "crank the fan up please", which now never leaves the laptop: the rules see an order at the
+    start of the sentence. A wording that still gets past every check is used instead."""
     fake = FakeGroq(groq_reply(kind("action")))
     before = house.everything()
     reply = ask(house, "crank the fan up please", groq(fake))
+    assert len(fake.requests) == 0 and house.everything() == before
+    assert (reply.ok, reply.intent, reply.understood_by, reply.text) == (False, "rejected", "rules", jarvis.MODEL_ACTION)
+    reply = ask(house, "I'd love the fan going a bit faster", groq(fake))
     assert len(fake.requests) == 1 and house.everything() == before
     assert (reply.ok, reply.intent, reply.understood_by) == (False, "rejected", "cloud_model")
 

@@ -8,6 +8,7 @@ import { cloudChecks } from './cloud.mjs';
 import { llmChecks } from './llm.mjs';
 import { modeChecks } from './modes.mjs';
 import { mqttChecks } from './mqtt.mjs';
+import { nluChecks } from './nlu.mjs';
 import { reliabilityChecks } from './reliability.mjs';
 import { database, runPython, scenario, sleep, startBoards, startBroker, startServer, startSimulator, stop, TOKEN, url } from './harness.mjs';
 
@@ -785,6 +786,10 @@ c.commit()`,
     commands: () => boards.commands,
   });
   await modeChecks({
+    ...ctx, words, server, until, see, restart, normal, beat, open, tab, problemsOnPage,
+    commands: () => boards.commands,
+  });
+  await nluChecks({
     ...ctx, words, server, until, see, restart, normal, beat, open, tab, problemsOnPage,
     commands: () => boards.commands,
   });

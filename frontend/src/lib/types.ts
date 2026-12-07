@@ -199,6 +199,8 @@ export interface JarvisReply {
   understood_by?: 'rules' | 'local_model' | 'cloud_model';
   /** Only when automatic mode used the cloud because the local AI could not answer (Stage 2.3.4). */
   fallback?: { from: 'local'; reason: string };
+  /** Only when JARVIS asks what was meant (intent "ambiguous", Stage 2.3.5): whole read-only questions it suggests. */
+  suggestions?: string[];
 }
 
 /** JARVIS's intelligence modes (Stage 2.3.4). */

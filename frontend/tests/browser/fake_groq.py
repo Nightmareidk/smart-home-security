@@ -15,6 +15,11 @@ ANSWERS = {
     "how toasty is it in there": {"kind": "get_environment_status", "focus": "temperature"},
     "anything burning in there": {"kind": "get_fire_and_gas_status", "focus": "none"},
     "crank up the fan": {"kind": "action"},
+    "i'd love the fan going a bit faster": {"kind": "action"},  # Stage 2.3.5: an order the rules do not see
+    # Stage 2.3.5: weak rule matches, which now reach the model, and a question back (the same choices as fake_ollama.py)
+    "how much moisture is in the air": {"kind": "get_environment_status", "focus": "humidity"},
+    "is the lamp for the plants on": {"kind": "get_device_status", "focus": "growlight"},
+    "is it nice and comfy in there": {"kind": "ambiguous", "first": "room", "second": "summary"},
     "take your time and tell me about the house": {"kind": "get_house_summary", "focus": "none"},
     "think slowly about the house": {"kind": "get_house_summary", "focus": "none"},  # fast here: the local AI is the slow one
 }

@@ -27,6 +27,7 @@ The server on the laptop (Python, FastAPI). It:
 | `app/config.py` | Settings, read from environment variables starting with `HOME_` |
 | `tools/secure_broker.py` | Mosquitto with passwords, topic rules and TLS, for development (`dev_broker.py` starts it too) |
 | `tools/llm_eval.py` | Measures a real model (Ollama, or Groq with `--allow-cloud`): accuracy on 84 questions, and speed. Not part of the tests |
+| `tools/nlu_eval.py`, `tools/eval_sets/` | Stage 2.3.5: how well JARVIS understands questions, on the original 84, a development set and a frozen held-out set, with the rules only, a model only, or all of JARVIS. Not part of the tests (`docs/JARVIS_LLM.md`, "Accuracy (Stage 2.3.5)") |
 | `tests/` | 70 tests: `python -m pytest` |
 
 ## Safety rules built in

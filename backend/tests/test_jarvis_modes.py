@@ -30,6 +30,10 @@ from test_intelligence import TEMPERATURE, Fake, cloud, local, settings, until  
 AUTH = {"Authorization": "Bearer test-token"}
 EVERY_READ = [Choice(intent="read_only", tool=t, focus=f) for t, focuses in TOOL_FOCUS.items() for f in focuses]
 REFUSALS = [Choice(intent="action"), Choice(intent="unsupported")]
+# Stage 2.3.5: questions back. test_understanding.py checks every pair of options once; here a few, in every house.
+CLARIFICATIONS = [Choice(intent="ambiguous", options=pair) for pair in (("humidity", "plants"), ("door", "security"),
+                                                                         ("buzzer", "alerts"), ("growlight", "plants"),
+                                                                         ("summary", "connectivity"))]
 
 
 @pytest.fixture(scope="module")
@@ -80,16 +84,17 @@ def test_both_models_give_word_for_word_the_same_answer_for_every_choice_and_hou
     checked = 0
     for name, house in snapshots(loop).items():
         before = house.everything()
-        for choice in EVERY_READ + REFUSALS:
+        for choice in EVERY_READ + REFUSALS + CLARIFICATIONS:
             by_local = ask(house, "zzq qqz", brain("local", lo=local(choice=choice)))
             by_cloud = ask(house, "zzq qqz", brain("cloud", cl=cloud(choice=choice)))
             assert (by_local.ok, by_local.text, by_local.intent) == (by_cloud.ok, by_cloud.text, by_cloud.intent), (name, choice)
+            assert by_local.suggestions == by_cloud.suggestions, (name, choice)
             assert (by_local.understood_by, by_cloud.understood_by) == ("local_model", "cloud_model")
             if choice.intent == "read_only":  # and it is what the rules would say for the same question
                 assert by_local.text == jarvis._answer(house.hub, jarvis.intent_for(choice))
             checked += 1
         assert house.everything() == before, name  # asking changed nothing
-    assert checked == 9 * (len(EVERY_READ) + 2)
+    assert checked == 9 * (len(EVERY_READ) + len(REFUSALS) + len(CLARIFICATIONS))  # 405 pairs before Stage 2.3.5, now 468
 
 
 def test_a_cloud_answer_after_a_fallback_has_the_same_words_too(loop):

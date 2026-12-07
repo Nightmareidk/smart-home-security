@@ -263,13 +263,16 @@ def test_the_cloud_schema_allows_exactly_the_read_only_tools_and_their_focus_val
     assert all(len(k) == 1 for k in kinds)
     kinds = [k[0] for k in kinds]
     assert len(kinds) == len(set(kinds))  # Groq's strict mode needs one different value in every branch
-    assert set(kinds) == set(TOOLS) | {"action", "unsupported"}
+    assert set(kinds) == set(TOOLS) | {"action", "unsupported", "ambiguous"}  # "ambiguous": Stage 2.3.5
     for branch in branches:
         assert branch["type"] == "object" and branch["additionalProperties"] is False
         assert branch["required"] == list(branch["properties"])  # strict mode: every field is required
         name = branch["properties"]["kind"]["enum"][0]
         if name in TOOLS:
             assert branch["properties"]["focus"]["enum"] == list(llm.TOOL_FOCUS[name])
+        elif name == "ambiguous":
+            assert list(branch["properties"]) == ["kind", "first", "second"]
+            assert branch["properties"]["first"]["enum"] == branch["properties"]["second"]["enum"] == list(llm.CLARIFY_OPTIONS)
         else:
             assert list(branch["properties"]) == ["kind"]
 
@@ -286,12 +289,14 @@ def test_the_cloud_prompt_offers_the_same_tools_and_nothing_that_acts():
 
 
 def test_the_local_model_request_is_exactly_as_before():
-    """Stage 2.3.3 must not change what Ollama is sent (fingerprints taken before the cloud provider was added)."""
+    """What Ollama is sent must only change on purpose. Stage 2.3.3 kept the Stage 2.3.2 request (b16c79e8914883c3,
+    c3e3ac2e6abeec1a, e8bd9e40683a8581). Stage 2.3.5 changed it on purpose: clearer tool boundaries and the clarification
+    choice (docs/JARVIS_LLM.md, "Prompt changes"). These are the Stage 2.3.5 fingerprints."""
     p = OllamaProvider(Settings(_env_file=None, llm_enabled=True))
     fingerprint = lambda value: hashlib.sha256(value.encode()).hexdigest()[:16]  # noqa: E731
-    assert fingerprint(llm.SYSTEM_PROMPT) == "b16c79e8914883c3"
-    assert fingerprint(json.dumps(llm.OUTPUT_SCHEMA, sort_keys=True)) == "c3e3ac2e6abeec1a"
-    assert fingerprint(json.dumps(p._question("is it chilly in there"), sort_keys=True)) == "e8bd9e40683a8581"
+    assert fingerprint(llm.SYSTEM_PROMPT) == "2d15f2bbf6d0b77c"
+    assert fingerprint(json.dumps(llm.OUTPUT_SCHEMA, sort_keys=True)) == "d4a7561a6826a387"
+    assert fingerprint(json.dumps(p._question("is it chilly in there"), sort_keys=True)) == "2252655723f12c08"
 
 
 # ---------------------------------------------------------------- what comes back

@@ -700,7 +700,9 @@ def test_natural_questions_are_understood_and_change_nothing(loop, kind, text):
         ("when did the sensors last report on Monday", "history"),
         ("what was the gas level an hour ago", "history"),
         ("is it safe to turn on the heater", "rejected"),
-        ("why am I receiving dry-soil alerts", "rejected"),
+        # Stage 2.3.5: was "rejected" ("I cannot explain or give advice"). A "why" about a warning the house raised is now
+        # answered with the open alerts (they say what was raised), like "why am I getting a mold warning?".
+        ("why am I receiving dry-soil alerts", "ask_alerts"),
         ("why is the fan on", "rejected"),
         ("is the fan on fire? turn it off", "rejected"),
         ("if there is a fire unlock the door", "door_unlock"),

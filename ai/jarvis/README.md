@@ -19,7 +19,10 @@ all use the same rules. This folder only adds the ears and the voice. If the ser
 (local or cloud, `docs/JARVIS_LLM.md`), spoken questions use it too, with no change here: they follow the
 intelligence mode chosen in the app (local, cloud, automatic or rules), and there is no separate voice setting. In
 cloud mode, or when automatic mode is allowed to use the cloud, the words you said (as text, never the recording) can
-be sent to Groq. Either way it answers within the 8 seconds that `server.py` waits.
+be sent to Groq. Either way it answers within the 8 seconds that `server.py` waits. When a question could mean two
+things, the server's reply is a question back ("Do you mean the humidity in the air or the soil moisture of your
+plants? Try asking ..."), which is read out like any reply; just ask again in full (there is no memory of the last
+question yet). The suggested questions are only shown in the app.
 
 Everything runs **on this laptop**. Nothing is recorded or kept: until it hears the wake word, the microphone sound
 is thrown away straight away.

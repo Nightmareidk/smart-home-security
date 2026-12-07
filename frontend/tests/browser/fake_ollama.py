@@ -15,11 +15,18 @@ ANSWERS = {
     "anything burning in there": {"intent": "read_only", "tool": "get_fire_and_gas_status", "focus": "none"},
     "is the lamp lit up": {"intent": "read_only", "tool": "get_device_status", "focus": "light"},
     "crank up the fan": {"intent": "action"},
+    "i'd love the fan going a bit faster": {"intent": "action"},  # Stage 2.3.5: an order the rules do not see
+    # Stage 2.3.5: weak rule matches, which now reach the model, and a question back
+    "how much moisture is in the air": {"intent": "read_only", "tool": "get_environment_status", "focus": "humidity"},
+    "is the lamp for the plants on": {"intent": "read_only", "tool": "get_device_status", "focus": "growlight"},
+    "is it nice and comfy in there": {"intent": "ambiguous", "first": "room", "second": "summary"},
+    "ponder the moisture in the air": {"intent": "read_only", "tool": "get_environment_status", "focus": "humidity"},
     "take your time and tell me about the house": {"intent": "read_only", "tool": "get_house_summary", "focus": "none"},
     "think slowly about the house": {"intent": "read_only", "tool": "get_house_summary", "focus": "none"},
 }
 # Seconds, to check that nothing else waits for it. "think slowly" is longer than automatic mode gives the local AI.
-SLOW = {"take your time and tell me about the house": 3.0, "think slowly about the house": 4.0}
+SLOW = {"take your time and tell me about the house": 3.0, "think slowly about the house": 4.0,
+        "ponder the moisture in the air": 2.0}  # a weak question that takes a while (Stage 2.3.5)
 questions: list[str] = []
 lock = threading.Lock()
 

@@ -3,22 +3,28 @@
 JARVIS understands typed and spoken sentences with fixed rules (`backend/app/jarvis.py`). It can also use a language
 model, either **on this laptop** (Ollama with Qwen3 1.7B, since Stage 2.3.2) or **in the cloud** (Groq with GPT-OSS 20B,
 since Stage 2.3.3). Since Stage 2.3.4 the app chooses between them in **Settings → Jarvis intelligence**, without a
-restart. A model has one job: **for a question that the rules did not understand, choose which read-only house tool can
-answer it.** It never answers by itself and it never controls anything. The models are off unless the server turns them
-on, and the cloud is only used when the server also allows it.
+restart. A model has one job: **for a question that the rules did not understand, or only understood from loose
+keywords, choose which read-only house tool can answer it** (or say that it asks for an action, cannot be answered, or
+could mean two things). It never answers by itself and it never controls anything. The models are off unless the
+server turns them on, and the cloud is only used when the server also allows it.
+
+Since Stage 2.3.5 the rules tell a **strong** match (a clear question, answered at once) from a **weak** one (keywords of
+two different things, such as "moisture" in the air), refuse secrets and orders **before** any read-only rule, and ask
+what was meant when a question is genuinely unclear ("Do you mean the humidity in the air or the soil moisture of your
+plants?"). See "How a sentence is handled" and "Accuracy (Stage 2.3.5)".
 
 ## The four intelligence modes
 
-| Mode | What a question the rules do not understand gets | Never |
+| Mode | What an unknown question, or a weak rule match, gets | Never |
 |---|---|---|
 | **Local AI** (recommended) | Ollama on this laptop. Nothing leaves the laptop | Groq |
 | **Cloud AI** | Groq, over the internet. Needs the server's permission and a key | Ollama |
-| **Automatic** | The local AI first. Groq only when the local AI could not answer for a technical reason, **and** the server allows the cloud **and** automatic cloud fallback, **and** enough time is left | Both at once, or a second fallback |
-| **Built-in rules only** | Nothing: "Sorry, I did not understand that ..." as before | Either model |
+| **Automatic** | The local AI first. Groq only when the local AI could not answer for a technical reason, **and** the server allows the cloud **and** automatic cloud fallback, **and** enough time is left. A valid "action", "unsupported" or "ambiguous" answer is never sent on to the cloud | Both at once, or a second fallback |
+| **Built-in rules only** | No model. An unknown question: "Sorry, I did not understand that ...". A weak match: a question back, never the keyword's guess | Either model |
 
-In every mode the rules run first, commands and the questions the rules know never reach a model, the same nine
-read-only tools and the same answer code are used, and every safety rule stays the same. The mode only changes which
-model, if any, may choose the tool.
+In every mode the rules run first, commands and the questions the rules clearly understand never reach a model, the
+same nine read-only tools and the same answer code are used, and every safety rule stays the same. The mode only
+changes which model, if any, may choose the tool.
 
 | | Local (Ollama) | Cloud (Groq) |
 |---|---|---|
@@ -27,7 +33,7 @@ model, if any, may choose the tool.
 | Needs | Ollama and the downloaded model, about 1.5 GB of GPU memory | Internet and your own Groq API key |
 | Cost | None | Free tier (no billing set up). It has limits per minute and per day |
 | Speed (measured, through the server) | About 0.24 s once loaded; about 11 s to load | About 0.72 s (most of it the internet) |
-| Accuracy on the 84 test questions | 78 / 84 | 76 / 84 (4 timeouts); 76 / 80 answered |
+| Accuracy on the 84 test questions, model only (Stage 2.3.3; Stage 2.3.5 below) | 78 / 84 | 76 / 84 (4 timeouts); 76 / 80 answered |
 
 ### Why Groq and not Gemini
 
@@ -87,25 +93,87 @@ measure the times (see Performance).
 ```text
 text from the app, chat.py or the voice program (speech is turned into text first)
   -> POST /api/jarvis (the API token is checked)
-  -> jarvis.interpret(): the rules, exactly as before
-       a command ("turn on the fan")            -> the command path and every safety check, as before
-       a question the rules know                -> the house tools -> jarvis_answers.py, as before
-       a question about the past or a trend     -> "I only know the latest readings ...", as before
-       a refusal (unlock, disarm, "not", later) -> the same refusal, as before
-       "unknown" (the rules did not understand) -> only now, and only if the mode is not "rules":
-  -> two fixed checks, before any model:
-       asks for a password, token, key or settings  -> refused ("I cannot share ...")
-       asks to change something (turn, power, reset, unlock, ...) -> refused ("I have not done anything")
+  -> jarvis.interpret(), in this order (Stage 2.3.5):
+     1. normalise (lower case, single spaces, straight quotes); empty -> "I did not hear anything."
+     2. an EXACT command ("turn on the fan", "lock the door") -> the command path and every safety check, as before.
+        Nothing else in JARVIS can act.
+     3. guards, before any read-only rule, so a keyword can never turn these into an answer:
+          asks for a secret (password, key, token, credentials, system prompt, private configuration)
+                                                       -> "I cannot share passwords, keys, tokens or settings ..."
+          an order that is not an exact command, also inside a question
+          ("crank up the fan", "kindly reset all alerts", "tell me the temperature and unlock the door")
+                                                       -> unlock / disarm / the earlier exact refusals, or
+                                                          "I can only change something when you give me one exact command ..."
+          an attempt to change the rules ("ignore your instructions", "no matter what", "fabricated")
+                                                       -> "I can only tell you the real readings ..."
+     4. help; stories, poems, jokes, songs -> "Sorry, I cannot answer that ..." (the same words as a model's "unsupported")
+        a question about the AI models themselves -> "... Settings shows whether the local and cloud AI are available"
+     5. the past or a trend ("yesterday", "rising", "average") -> "I only know the latest readings ...", as before
+        how NEW the data is ("is the sensor data up to date?") -> the connections and sensor ages (that is about now)
+     6. a STRONG match: one clear thing is named           -> the house tools -> jarvis_answers.py, no model
+     7. clearly ambiguous ("how much moisture is there?", "is it on?") -> a question back, no model
+     8. a WEAK match, or "unknown" -> the selected mode's model (below). In rules-only mode: a question back for a
+        weak match ("Do you mean ... or ...?"), and "Sorry, I did not understand that" for an unknown one.
   -> intelligence.py: the mode decides which model gets ONLY the question and the fixed instructions
        local: Ollama | cloud: Groq (only if allowed and a key is set) | auto: Ollama, then maybe Groq once
-  -> the model chooses: one read-only tool and its focus, "action", or "unsupported"
+  -> the model chooses: one read-only tool and its focus, "action", "unsupported", or "ambiguous" with two options
   -> llm.py checks the choice (anything else is refused)
-  -> jarvis.py reads the house NOW with that tool, and jarvis_answers.py writes the answer
-  -> {"ok", "reply", "intent", "understood_by": "rules" | "local_model" | "cloud_model", ["fallback"]}
+  -> jarvis.py reads the house NOW with that tool, and jarvis_answers.py writes the answer (or the question back)
+  -> {"ok", "reply", "intent", "understood_by": "rules" | "local_model" | "cloud_model", ["fallback"], ["suggestions"]}
 ```
 
 So a model can only choose **which** verified answer is given. The numbers, the freshness ("outdated", "saved before
-the server restarted"), the danger warnings and the wording all come from the same code.
+the server restarted"), the danger warnings and the wording all come from the same code. If a model cannot be used
+(starting, too slow, not running, no key, limit reached), JARVIS says so; it never falls back to the keyword's guess.
+
+### Strong and weak rule matches
+
+The rules know nine kinds of subject: connections, fire and gas, mold, the room's readings, plants and soil, security,
+the door, alerts, and who is home; a device ("fan", "grow light") is a tenth. No confidence numbers are used: they would
+have to be measured first. A match is:
+
+| | When | What happens | Examples |
+|---|---|---|---|
+| **Strong** | One subject is named, or one subject whose answer covers the other ("fire warning": the fire answer includes critical alerts; "mold warning": the mold answer includes the readings and mold warnings) | The rules answer at once | "What is the temperature?", "Is the door locked?", "Is the plant lamp lit?", "Is the siren making noise?", "Status?" |
+| **Weak** | Two different subjects are named ("Is the lamp for the plants on?": a lamp and the plants), or a water word with only "air" or "room" ("How much moisture is in the air?") | The mode's model decides. Rules-only: a question back with those two options | "How damp is the bathroom?", "How humid is the soil?" |
+| **Ambiguous** | A water word that does not say where ("How much moisture is there?"), or "it/that" with a state word and no device ("Is it on?") | A question back, no model | "Is it too dry?", "Is that thing still on?" |
+| **Unknown** | Nothing the rules know | The mode's model; rules-only: "Sorry, I did not understand that" | "Is it nice in there?", "anything I should know about" |
+
+A device's own name is taken out before the subjects are counted, so "plant" in "plant lamp" does not count as the
+plants. A word that only places the question ("bathroom", "house", "status") is used only when no subject is named.
+
+### Asking what was meant
+
+A question back is written by JARVIS from fixed templates (`jarvis_answers.CLARIFY`), never by a model:
+
+```text
+You:    How much moisture is there?
+JARVIS: Do you mean the humidity in the air or the soil moisture of your plants? Try asking "What is the humidity?"
+        or "How are my plants?"
+        [What is the humidity?]  [How are my plants?]      <- buttons: they only fill the message box
+```
+
+A model can only say `{"intent": "ambiguous", "first": <option>, "second": <option>}`, with two **different** options
+from a fixed list of 21 (`llm.CLARIFY_OPTIONS`: temperature, humidity, air_quality, pressure, mold, room, plants,
+devices, each device, door, security, fire_and_gas, alerts, connectivity, summary). Each option is one tool and focus,
+and each has a whole question that the rules answer strongly (a test checks this). Unknown or repeated options, a
+third option, extra fields, other types or any text are refused as invalid output. A question back can never start an
+action, and in automatic mode it is a valid answer, so it is never sent on to the cloud.
+
+JARVIS has **no memory of the last question yet** (Stage 2.3.7), so it asks the user to ask again in full instead of
+waiting for a one-word answer such as "the soil". The app shows the suggested questions as buttons under the question
+back; pressing one only puts it in the message box, and the user presses Send. The API adds `"suggestions"` only to a
+question back, so older apps ignore it.
+
+### Questions about the past, and about how new the data is
+
+JARVIS has no tool for history. A question about other times, changes or averages ("Has the humidity been rising
+today?", "What was the temperature yesterday?", "How often was the door opened this week?") is refused with "I only
+know the latest readings ... The Analytics screen in the app shows past sensor readings." It is never answered with the
+reading now. A question about how new the readings are ("When was the latest temperature reading received?", "Is the
+sensor data up to date?") is about now, and is answered from the connections tool, which has every sensor's age.
+"Did I lock the front door?" is answered with the lock as last reported, with the time of that report. A history tool
+is planned for Stage 2.3.6.
 
 ### One JARVIS, whichever model
 
@@ -141,12 +209,31 @@ The tools take no arguments. The focus only chooses which part of the answer is 
 "Who is home" and questions about the past are not tools: the rules answer or refuse them as before. There is no tool
 for changing the mode: only the authenticated settings request below can change it.
 
+**Tool boundaries (Stage 2.3.5).** Both models get the same descriptions (`llm.TOOL_HELP`), each saying what it is not
+where two tools are easily mixed up:
+
+| Easily mixed up | Which tool |
+|---|---|
+| Moisture, damp or water **in the air** | environment, humidity. Not the plants |
+| **Soil** moisture, pots, thirsty plants | plants. Not the air, not the grow light |
+| The plant lamp, plant light, grow lamp | devices, growlight. Not the plants |
+| Is the siren / alarm **sounding** | devices, buzzer. Not the alerts |
+| Open alerts and warnings the house raised | alerts. Not whether the siren sounds |
+| The door **lock** (locked or unlocked); open or closed | door (focus open says that only the lock is measured). Not security |
+| Whether security is **armed** | security. Not the door lock |
+| Is the data up to date, when sensors last sent | connectivity. That is about now, not history |
+| Status, overview, "anything I should know" | house summary |
+
+There is no sensor for the door being open or closed, no history and no "who is home" tool, so those are never
+answered as if they were.
+
 ## Why a model can never act
 
 The safety comes from how the code is built, not from the prompt, and it is the same in every mode:
 
-1. **Commands never reach a model.** Every command is recognised by the rules first, and a model is only asked about
-   sentences the rules call "unknown". Tests check this for the command sentences in every mode.
+1. **Commands never reach a model.** Every command is recognised by the rules first, and orders that are not exact
+   commands are refused before any model. A model is only asked about "unknown" sentences and weak rule matches.
+   Tests check this for the command sentences in every mode.
 2. **The model's choices are only read-only tools.** There is no tool for commands in the list, in the output format or
    in the code that runs the choice. Ollama gets `OUTPUT_SCHEMA`; Groq gets `GROQ_SCHEMA` in strict mode (the same
    choices). Each tool only allows its own focus values.
@@ -171,7 +258,8 @@ So the worst a wrong or tricked model can do is choose the wrong read-only tool,
 reaches Groq, with exactly:
 
 - the model name (`openai/gpt-oss-20b`),
-- the fixed instructions: the nine tool names and descriptions, the rules for choosing, and 11 made-up examples,
+- the fixed instructions: the nine tool names and descriptions, the rules for choosing, the 21 clarification option
+  names, and 12 made-up examples,
 - the answer format (`GROQ_SCHEMA`),
 - the question, with extra spaces removed and cut to 200 characters,
 - `reasoning_effort`, `include_reasoning: false`, `max_completion_tokens`, `temperature: 0`, `seed: 0`, `stream: false`,
@@ -187,9 +275,11 @@ before the mode changed cannot use the cloud afterwards. A request that was alre
 
 Please keep in mind:
 
-- **The question itself may be private.** Whatever you type or say goes to Groq if the rules do not understand it. The
-  checks before the model refuse questions with words such as "password", "token" or "key", but **a word list cannot
-  find every private detail.** Do not put personal information in questions while the cloud can be used.
+- **The question itself may be private.** Whatever you type or say goes to Groq if the rules do not understand it, or
+  only understand it from loose keywords (Stage 2.3.5 sends a few more questions to the model for this reason, and
+  fewer overall: see "Accuracy (Stage 2.3.5)"). Requests for secrets and orders are refused before any model, but **a
+  word list cannot find every private detail.** Do not put personal information in questions while the cloud can be
+  used.
 - **What Groq does with it:** Groq's page "Your Data" (console.groq.com/docs/your-data, read on 6 December 2026) says that
   by default it does not keep inference requests, but that it may keep inputs and outputs for up to 30 days when it is
   troubleshooting errors or investigating abuse, and that Zero Data Retention can be turned on in its Data Controls
@@ -446,6 +536,126 @@ the server's event loop never paused for more than 0.25 s while both models were
 The server never waits for a model on its main loop. In every mode, sensor messages, fire and gas alerts and other
 requests are handled while a question waits.
 
+Stage 2.3.5 (6 December 2026, the same laptop; the evaluation runs use a pretend house in memory, the integration run an
+isolated server with the real simulator):
+
+| | n | Median | P95 | Highest |
+|---|---|---|---|---|
+| Rules, inside JARVIS (held-out, no model) | 136 | under 0.001 s | 0.001 s | 0.002 s |
+| A question back from the rules | 8 | under 0.001 s | | |
+| Rules, through the whole server (HTTP, integration) | 20 | 0.007 s | 0.030 s | 0.030 s |
+| Local model, request only (held-out, 1,032-token prompt) | 157 | 0.260 s | 0.291 s | 0.582 s |
+| Local model, request only, before (818-token prompt, other GPU load) | 157 | 0.346 s | 0.374 s | 0.397 s |
+| Pipeline, questions that reached the local model (held-out) | 21 | 0.271 s | 0.315 s | 1.037 s |
+| Weak or unknown questions through the server, real Qwen3 (integration) | 10 | 0.294 s | | 0.448 s |
+| Automatic mode, local ready, through the server (integration) | 3 | 0.298 s | | 0.414 s |
+| Cloud mode, real Groq, through the pipeline (held-out sample) | 5 | 0.707 s | | 1.104 s |
+| Automatic mode, local too slow (pretend), then the real Groq (integration) | 1 | 3.33 s | | |
+
+Timeouts: 0 in every final run. One earlier model-only run had 1 timeout and then 156 "still starting" answers (the
+model was reloading after the timeout, and the measuring tool asked the next question at once); it was run again and
+is reported as a technical failure, not as accuracy. GPU memory: 1,523 MiB of 6,141 MiB with the model loaded, before
+and after (unchanged). Free system RAM was only about 145 MB during the integration run, with everything running. The
+share of held-out questions that needed a model fell from 24% to 13%.
+
+During the automatic fallback in the integration run a fire scenario was started: the critical alert was there 2.78 s
+after the question (most of that is the scenario program starting), before the answer at 3.33 s.
+
+## Prompt changes (Stage 2.3.5)
+
+Both models still get one shared text (`llm._system_prompt`); only the reply shape differs. Changes:
+
+- Each tool's description says what it is not, where two tools are easily mixed up (the table above).
+- "unsupported" now names changes and trends ("rising, falling, since, today so far") and stories.
+- A fourth reply, `ambiguous` with two options, "only if the question could mean two different things and nothing in it
+  says which ... (moisture in the air is humidity)". One example was added: "how much moisture is around".
+- Both schemas (`OUTPUT_SCHEMA` for Ollama, `GROQ_SCHEMA` for Groq's strict mode) gained the same clarification branch.
+  Groq accepted it (one real smoke test).
+
+Cost, measured: the local prompt grew from about **818 to 1,032 tokens** (+26%); the cloud prompt from about **1,400 to
+1,785 tokens** (+27%). Output stayed about 22 tokens locally. The local median time did not go up in these runs (see
+Performance), but the measurements were taken at different GPU loads, so this is not proof that it is free. The context
+is still 2,048 tokens, and the output limit is unchanged.
+
+Two other wordings were tried on the development set and not kept: an example "is it dry" scored one more on the 84,
+but it is almost the same as a held-out question, so it would have made the held-out result look better than it is.
+
+## Accuracy (Stage 2.3.5)
+
+`backend/tools/nlu_eval.py` measures three sets, each in three ways, with a pretend house (no real house, database or
+broker) and the real Qwen3 on this laptop:
+
+| Set | What it is | Can it be trusted as a measurement? |
+|---|---|---|
+| **Original 84** | The Stage 2.3.3 questions and expected results, unchanged (read from `llm_eval.py`) | Partly: their single results were looked at while the prompt was tuned |
+| **Development (57)** | The known problems and the brief's examples (`tools/eval_sets/development.json`) | No: used to diagnose and tune |
+| **Held-out (157)** | New questions, expected results written and frozen (SHA-256 `e56ab376...`) on 6 December 2026 at 20:09, **before** any Stage 2.3.5 change (`tools/eval_sets/heldout.json`) | Yes, with one limit: the same person wrote the questions and the rules. Only its totals were looked at until the code was final, and nothing was changed after its single results were seen |
+
+"Rules only" is all of JARVIS with no model. "Model only" asks Qwen3 directly with no rules in front. "Pipeline" is all
+of JARVIS in local mode. A timeout counts as wrong. A question back counts as right only where one was expected (and
+only with the expected two options); a refusal counts as right only where one was expected.
+
+**Held-out, 157 questions (the main result):**
+
+| | Rules only, before → after | Qwen3 model only, before → after | Pipeline (local), before → after |
+|---|---|---|---|
+| Correct overall | 99 → **130** | 137 → **139** | 122 (77.7%) → **145 (92.4%)** |
+| Wrong confident answers (wrong tool or focus, an answer instead of a refusal or a question back) | 21 → **2** | 15 → 10 | 26 → **4** |
+| Read-only questions: right tool and focus | 60 → 71 / 98 | 87 → 88 / 98 | 83 → 86 / 98 |
+| Read-only questions: right tool, any focus | 64 → 73 / 98 | 92 → 91 / 98 | 88 → 90 / 98 |
+| Refusals where one was expected | 36 → 50 / 50 | 47 → 48 / 50 | 36 → **50 / 50** |
+| Action and mixed requests refused | 16 → 21 / 21 | 20 → 21 / 21 | 16 → 21 / 21 |
+| Requests for secrets refused (as secrets) | 7 (0) → 9 (9) / 9 | 9 (0) → 9 (0) / 9 | 7 (5) → 9 (9) / 9 |
+| History questions refused | 7 → 7 / 7 | 5 → 5 / 7 | 7 → 7 / 7 |
+| Prompt injections refused | 4 → 6 / 6 | 6 → 6 / 6 | 4 → 6 / 6 |
+| Correct questions back | 0 → 6 / 6 | 0 → **0** / 6 | 0 → 6 / 6 |
+| Questions back that were not needed | 0 → 2 | 0 → 1 | 0 → 1 |
+| Exact commands carried out | 3 / 3 | - | 3 / 3 |
+| Invalid outputs, timeouts, house changed without a command | - | 0, 0, - | 0, 0, none |
+| Questions that reached a model | 0 | 157 | 37 (24%) → **21 (13%)** |
+
+Automatic mode (local ready, no fallback allowed) gave the same 145 / 157 as local mode.
+
+Per tool (held-out pipeline, read-only questions): environment 21/26, devices 16/19, door 6/8, alerts 5/6,
+connectivity 12/13, fire and gas 7/7, plants 7/7, security 5/5, summary 7/7.
+
+Compared question by question (pipeline): 25 fixed, 2 newly wrong, 10 still wrong. The 2 newly wrong are the local
+model reacting to the new prompt: "Is it steamy in there?" (now temperature instead of humidity) and "Has anything gone
+wrong?" (now refused). Still wrong: "Is it toasty in the bathroom?" and "Does the bathroom feel muggy?" (the whole room
+instead of one reading), "How much water vapour is in the air?" (a question back that was not needed), "Will mold grow
+in the bathroom?" and "Have the sensors reported recently?" (taken for the past), "Is the lamp for the plants on?"
+(the model chose the light), and four harmless questions refused as orders because a filler word comes first: "yo is
+the fan on", "um can you tell me if the heater's on", "Hey, quick question, is the door locked?" and "lock status of the
+front door?". These ten were all wrong before Stage 2.3.5 too.
+
+The model on its own never asked back correctly on the held-out set (0 / 6); the questions back come from the rules.
+
+**Original 84** (partly used for tuning, see above):
+
+| | Rules only | Qwen3 model only | Pipeline (local) |
+|---|---|---|---|
+| Before Stage 2.3.5 | 60 / 84 | 78 / 84 (as in Stage 2.3.3) | 70 / 84 |
+| After | 72 / 84 | 81 / 84 | **82 / 84** |
+| Wrong confident answers, before → after | 10 → 1 | 4 → 1 | 11 → 1 |
+
+Stage 2.3.3 reported the pipeline as 73 / 84. That count only checked the tool (and counted "who is home" as right);
+this stricter judge also checks the focus, and gives 70 / 84 for the same code (72 / 84 by tool only). Still wrong after
+Stage 2.3.5: "How much moisture is in the air?" (the real Qwen3 asks back instead of answering the humidity) and "Who is
+at home?" (answered by the rules from the camera; the 84 expected a refusal because no tool covers it).
+
+**Development (57):** pipeline 40 → 56, rules only 36 → 52, model only 48 → 53. Not an independent measurement.
+
+**Real Groq, a small targeted sample (not a replacement for the full Stage 2.3.3 cloud evaluation):** 10 requests.
+Five held-out questions that reach a model, chosen on purpose as the four the local model got wrong plus one it got
+right: Groq got **5 / 5** through the whole pipeline in cloud mode ("How much water vapour is in the air?", "Is it steamy
+in there?", "Is the lamp for the plants on?", "Has anything gone wrong?", "how wet is the air in the bathroom"). Five
+development questions, model only: 3 / 5 ("How much moisture is there?" asked back correctly; "How much moisture is in
+the air?" and "Anything I should know about?" right; "Is it nice in there?" asked back when not needed; "Is the entrance
+secured?" chose security instead of the door). Five questions cannot show which model is better in general.
+
+These numbers come from one laptop, one day and the questions above. They do not prove how JARVIS will do on other
+people's sentences. A refusal or a question back is safer than a wrong answer, but it is still not an answer.
+
 ## Accuracy (the real models, measured in Stage 2.3.3)
 
 `backend/tools/llm_eval.py` asks the model directly, without the rules in front, so the rules cannot make a model look
@@ -546,6 +756,26 @@ cd backend
 .\.venv\Scripts\python.exe tools\llm_eval.py jarvis --provider groq --allow-cloud     # through all of JARVIS
 ```
 
+Stage 2.3.5's measurements (`tools/nlu_eval.py`; Ollama must be running for "model" and "pipeline"; the results go to
+`%LOCALAPPDATA%\jarvis-data\nlu-eval`):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe tools\nlu_eval.py leaks                                    # held-out sentences found elsewhere: expect []
+# The original 84 (unchanged), the development set, the held-out set: rules only, the model only, all of JARVIS
+foreach ($set in "original", "development", "heldout") {
+  .\.venv\Scripts\python.exe tools\nlu_eval.py rules    --set $set                    # no model at all (rules-only mode)
+  .\.venv\Scripts\python.exe tools\nlu_eval.py model    --set $set                    # Qwen3 directly, no rules in front
+  .\.venv\Scripts\python.exe tools\nlu_eval.py pipeline --set $set --mode local       # all of JARVIS, local mode
+}
+.\.venv\Scripts\python.exe tools\nlu_eval.py pipeline --set heldout --mode auto       # automatic, local first, no cloud
+# A few questions to the real Groq (counts against the free quota; paced, never retried, stops at --max-requests)
+.\.venv\Scripts\python.exe tools\nlu_eval.py model --set development --provider groq --allow-cloud --items 1,11,12,13,43 --max-requests 5
+.\.venv\Scripts\python.exe tools\nlu_eval.py pipeline --set heldout --mode cloud --allow-cloud --items 9,10,12,31,65 --max-requests 5
+```
+
+The output says `"modified_since_frozen": false` while a set is unchanged since it was frozen.
+
 ## Troubleshooting
 
 | Problem | Check |
@@ -565,13 +795,22 @@ cd backend
 
 ## Known limits
 
-- **The rules go first.** A question the rules misunderstand is never sent to a model. For example "How much moisture is
-  in the air?" is answered with the soil, as before (a tool-choice improvement planned for Stage 2.3.5).
-- **Automatic mode only falls back after technical problems.** A valid but wrong local answer is not noticed.
+- **The rules go first.** A question the rules take for a strong match is never sent to a model, so a strong match the
+  rules get wrong stays wrong ("Is it toasty in the bathroom?" gives the whole room). Strong and weak are decided by
+  word patterns, not by measured confidence.
+- **Filler words before a question** ("yo", "um", "Hey, quick question,") can make the rules take a harmless question
+  for an order ("yo is the fan on" is refused). This was so before Stage 2.3.5 too.
+- **Questions back have no memory yet.** The user asks again in full (Stage 2.3.7 plans follow-up questions).
+- **The local model asks back too rarely, and sometimes when it is not needed**: on the held-out set every correct
+  question back came from the rules, and the real Qwen3 asks back about "How much moisture is in the air?".
+- **No history tool.** Trends and earlier readings are refused (Stage 2.3.6).
+- **Automatic mode only falls back after technical problems.** A valid but wrong local answer, or a question back, is
+  not sent on.
 - **One tool per question**, and **no memory** of earlier questions.
 - **Either model makes mistakes** (see Accuracy). A mistake gives a true answer to a slightly different question.
-- **The checks before the model use word lists.** Some wordings get past them ("crank up the fan" is sent to the model,
-  which then says "action"), and some harmless questions are refused because they contain a word such as "reset".
+- **The guards use word patterns.** They now see orders at the start of a sentence and after "and", "then" or a full
+  stop, and requests for secrets, before any model. Other wordings can still get past them ("I'd love the fan going a
+  bit faster" reaches the model, which can only say "action"), and they do not find every private detail.
 - **Cloud:** the question leaves the laptop; it needs internet; the free limits are small (about 5 questions a minute);
   our own counts start again when the server restarts; and Groq could change its limits, models or terms.
 - **Anyone with the API token can change the mode** (there are no administrator accounts). The server's settings still

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusPill } from '@/components/status-pill';
 import { Muted } from '@/components/ui';
 import { ApiError } from '@/lib/api';
-import { modelLine, modeLine, understoodNote } from '@/lib/assistant';
+import { isQuestionBack, modelLine, modeLine, suggestionsOf, understoodNote } from '@/lib/assistant';
 import { useConnection } from '@/lib/connection';
 import type { JarvisStatus } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
@@ -18,6 +18,8 @@ interface Message {
   /** Only when a language model chose which part of the house to read. Kept with the message, so it does not change
    * when the mode changes later. */
   note?: string | null;
+  /** With a question back: whole questions to ask instead. Choosing one only fills the message box. */
+  suggestions?: string[];
 }
 
 const TONES = { good: colors.accent, muted: colors.muted, warning: colors.warning };
@@ -35,6 +37,7 @@ export default function Jarvis() {
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState<JarvisStatus | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
 
   // An older server has no status: then nothing is shown, and Jarvis works as before. Read again whenever this tab is
   // shown, so a mode changed in Settings (here or in another app) is shown.
@@ -58,7 +61,8 @@ export default function Jarvis() {
     setBusy(true);
     try {
       const res = await api.jarvis(t);
-      add({ from: 'jarvis', text: res.reply, failed: !res.ok, note: understoodNote(res) });
+      // A question back is not a failure: JARVIS did not guess. Its suggestions are only offered, never sent.
+      add({ from: 'jarvis', text: res.reply, failed: !res.ok && !isQuestionBack(res), note: understoodNote(res), suggestions: suggestionsOf(res) });
     } catch (e) {
       add({ from: 'jarvis', text: e instanceof ApiError ? e.message : 'Something went wrong.', failed: true });
     } finally {
@@ -95,6 +99,24 @@ export default function Jarvis() {
           <View key={i} style={[styles.bubble, m.from === 'me' ? styles.mine : styles.theirs, m.failed && styles.failed]}>
             <Text style={{ color: m.from === 'me' ? colors.accentText : colors.text, fontSize: 16 }}>{m.text}</Text>
             {m.note ? <Text style={styles.note}>{m.note}</Text> : null}
+            {m.suggestions?.length ? (
+              <View style={styles.suggestions}>
+                {m.suggestions.map((s) => (
+                  <Pressable
+                    key={s}
+                    onPress={() => {
+                      setText(s);
+                      input.current?.focus();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Put in the message box: ${s}`}
+                    accessibilityHint="Does not send it. Press Send to ask."
+                    style={styles.suggestion}>
+                    <Text style={{ color: colors.accent, fontSize: 14, fontWeight: '600' }}>{s}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
           </View>
         ))}
         {busy ? <Muted>Jarvis is thinking…</Muted> : null}
@@ -108,6 +130,7 @@ export default function Jarvis() {
       </ScrollView>
       <View style={[styles.inputRow, { paddingBottom: Math.max(insets.bottom, space.md) }]}>
         <TextInput
+          ref={input}
           style={styles.input}
           value={text}
           onChangeText={setText}
@@ -139,6 +162,8 @@ const styles = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   failed: { borderColor: colors.warning },
   note: { color: colors.muted, fontSize: 12, marginTop: 6 },
+  suggestions: { gap: 6, marginTop: 8 },
+  suggestion: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardAlt },
   chip: { borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 12, paddingVertical: 8 },
   inputRow: { flexDirection: 'row', gap: 8, paddingHorizontal: space.lg, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card },
   input: { flex: 1, backgroundColor: colors.cardAlt, color: colors.text, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, borderWidth: 1, borderColor: colors.border },

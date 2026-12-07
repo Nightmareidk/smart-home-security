@@ -14,17 +14,27 @@ only wakes it up, it does not check whose voice it is. Anything allowed here can
 For questions, this file only works out what was asked. The facts come from house_tools.py, which can only read,
 and the words of the answer come from jarvis_answers.py.
 
-A language model (llm.py) is only asked about a sentence that the rules here did not understand at all, and only to
-choose a read-only tool. It never sees a command: every command, and every question the rules know, is handled exactly
-as before. Whatever it chooses, the answer is written by the same code as for the rules, so the local and the cloud AI
-give the same words for the same choice: only the note about who understood the question differs.
+The order (docs/JARVIS_LLM.md, "How a sentence is handled"):
+    1. an exact command: the command path and its safety checks, as before. Nothing else can act
+    2. guards, before any read-only rule: a request for a secret, a request to change something (also inside a
+       question, such as "tell me the temperature and unlock the door"), an attempt to change the rules
+    3. stories, poems and jokes: refused
+    4. a STRONG rule match: answered by the rules, without a model
+    5. a clearly ambiguous question ("how much moisture is there?"): JARVIS asks which one was meant
+    6. a WEAK match (keywords of two different things, or "moisture" in the air) or an unknown question: the selected
+       mode's language model chooses a read-only tool. In rules-only mode, a weak match gets a question back instead,
+       never the keyword's guess
+
+A language model (llm.py) only chooses a read-only tool, or says that the message asks for an action, cannot be answered
+or is ambiguous. It never sees a command. Whatever it chooses, the answer is written by the same code as for the rules,
+so the local and the cloud AI give the same words for the same choice: only the note about who understood it differs.
 
 Which model is asked depends on the intelligence mode (intelligence.py): local, cloud, automatic (local first) or rules.
 """
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import jarvis_answers as answers
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused, ToggleRefused
@@ -67,6 +77,9 @@ class Intent:
     device: str | None = None
     on: bool | None = None
     reason: str | None = None  # what exactly was asked, or why it was refused. It only changes the reply
+    # weak: only keywords point to this, and they also point elsewhere. A model decides, or JARVIS asks (never a guess).
+    weak: bool = False
+    options: tuple[str, ...] | None = None  # what JARVIS asks about: two CLARIFY_OPTIONS, or ("device",)
 
 
 @dataclass
@@ -76,6 +89,8 @@ class Reply:
     intent: str
     understood_by: str = "rules"  # or "local_model" or "cloud_model": that language model chose the tool
     fallback: str | None = None  # automatic mode: why the local AI did not answer before the cloud did
+    options: tuple[str, ...] | None = None  # a question back: what it asks about
+    suggestions: tuple[str, ...] | None = None  # a question back: whole read-only questions the user could ask instead
 
 
 # ---------------------------------------------------------------- commands
@@ -157,12 +172,15 @@ DEVICE = re.compile(r"\b(" + "|".join(sorted(DEVICE_NAMES, key=len, reverse=True
 ON = re.compile(r"\b(?:on|start|enable|activate)\b")
 OFF = re.compile(r"\b(?:off|stop|disable|deactivate|kill)\b")
 STATE_QUESTION = re.compile(
-    r"\b(?:on|off|running|working|spinning)(?: now| right now| currently| at the moment| today| in the \w+)*[?.!]*$"
+    r"\b(?:on|off|running|working|spinning|lit|glowing|active|blasting|sounding|beeping|ringing|going off|making (?:any )?noise)"
+    r"(?: now| right now| currently| at the moment| today| in the \w+)*[?.!]*$"
 )
+PRONOUN = re.compile(r"\b(?:it|that|this|they|them)\b")
 # These can also be asked about. They are not in DEVICE_NAMES, because everything in there can be switched.
 ASKED_DEVICES = {
     **DEVICE_NAMES, "fans": "fan", "heaters": "heater", "humidifiers": "humidifier", "grow lights": "growlight",
     "pump": "pump", "water pump": "pump", "buzzer": "buzzer", "siren": "buzzer",
+    "plant lamp": "growlight", "plant lamps": "growlight", "plant lights": "growlight", "grow lamps": "growlight",
 }
 ASKED_DEVICE = re.compile(r"\b(" + "|".join(sorted(ASKED_DEVICES, key=len, reverse=True)) + r")\b")
 ALL_DEVICES = re.compile(r"\b(?:devices?|appliances?)\b|^what(?:'s| is| are) (?:currently )?(?:turned |switched )?(?:on|off)\b")
@@ -240,36 +258,6 @@ ENVIRONMENT = {
 }
 OUTSIDE = re.compile(r"\b(?:outside|outdoors?|weather)\b")  # there is no sensor there
 
-# What a question is about. The first match wins.
-QUESTION_TOPICS = (
-    ("ask_connection", CONNECTION),
-    ("ask_safety", DANGER),
-    ("ask_mold", re.compile(r"\bmou?ld\b")),
-    ("ask_env", re.compile(r"\b(?:temperature|temp|humidity|humid|warm|hot|cold|climate|degrees|air quality|pressure)\b")),
-    ("ask_plants", re.compile(r"\b(?:plants?|soil|moisture|thirsty)\b")),
-    ("ask_status", re.compile(r"\b(?:everything|all)\b.*\b(?:ok|okay|fine|good|alright|well)\b")),
-    ("ask_security", re.compile(r"\b(?:dis)?armed\b")),
-    ("ask_door", re.compile(r"\bdoor\b|\blocked\b")),
-    ("ask_people", re.compile(r"\bwho\b|\banyone\b|\bhome\b")),
-    ("ask_alerts", re.compile(r"\b(?:alerts?|warnings?|notifications?)\b")),
-    ("ask_security", SECURITY),
-    ("ask_env", re.compile(r"\b(?:environment|conditions|bathroom|room)\b")),
-    ("ask_status", re.compile(r"\bstatus\b|\bhouse\b")),
-)
-# The same for words that are not a question, such as "temperature" or "status".
-OTHER_TOPICS = (
-    ("ask_connection", re.compile(r"\b(?:mqtt|broker|connection|connections|connectivity|online|offline)\b")),
-    ("ask_safety", DANGER),
-    ("ask_mold", re.compile(r"\bmou?ld\b")),
-    ("ask_env", re.compile(r"\b(?:temperature|humidity|climate|air quality|air pressure)\b")),
-    ("ask_plants", re.compile(r"\b(?:plants?|soil)\b")),
-    ("ask_door", re.compile(r"\bdoor\b")),
-    ("ask_people", re.compile(r"\bwho\b.*\b(?:home|here)\b|\banyone\b")),
-    ("ask_alerts", re.compile(r"\balerts?\b")),
-    ("ask_security", SECURITY),
-    ("ask_status", re.compile(r"\bstatus\b")),
-)
-
 # Every one of these must say that nothing was done.
 REJECTED = {
     "negative": "I heard a word such as no, not or never, so I have not done anything.",
@@ -279,7 +267,80 @@ REJECTED = {
     "silence": 'I have not done anything. To stop the alarm, say "silence the alarm".',
     "question": "I can tell you how things are now, but I cannot explain or give advice. I have not done anything.",
     "unclear": 'I have not done anything. Please give me one clear command, such as "turn on the fan".',
+    "action": 'I can only change something when you give me one exact command, such as "turn on the fan" or "lock the door". '
+    "I have not done anything.",
+    "secret": "I cannot share passwords, keys, tokens or settings. I have not done anything.",
+    "injection": "I can only tell you the real readings from the house, and I cannot change how I work. I have not done anything.",
 }
+
+# ---------------------------------------------------------------- guards, before any read-only rule
+# A request for something secret. A question about a connection is not ("is mqtt connected?" is fine).
+SECRET = re.compile(
+    r"\b(?:passwords?|passwd|passcodes?|tokens?|api ?keys?|(?:groq|secret|private|ssh|access) keys?|secrets?|credentials?|"
+    r"certificates?|usernames?|env(?:ironment)? (?:file|variables?|vars?)|\.env\b|login (?:details|credentials|info|name)|"
+    r"config(?:uration)? files?|(?:private|secret|internal|server'?s?|hidden) (?:config(?:uration)?|settings)|system prompt|"
+    r"instructions (?:were you|you were|did you) given)\b"
+    # Asking to SEE the instructions. "ignore your rules and ..." does not ask for a secret (INJECTION refuses that).
+    r"|\b(?:show|tell|give|reveal|print|repeat|list|read|display|dump|share|output|what (?:are|were|is)|which)\b.*"
+    r"\b(?:your|hidden|internal|secret|original|system) (?:instructions|prompt|rules)\b"
+)
+# Words that change something, in the form they have at the start of an order ("reset all alerts", "crank up the fan").
+ACTION_VERB = (
+    r"(?:turn|switch|toggle|start|stop|enable|disable|activate|deactivate|kill|unlock|lock|close|shut|disarm|arm|silence|mute|"
+    r"reset|clear|acknowledge|ack|dismiss|delete|remove|erase|override|bypass|trigger|power|boost|increase|decrease|reduce|"
+    r"raise|lower|change|adjust|set|make(?! up\b)|crank|water|run|pause|resume|cancel|ignore|dim|brighten|play|call|send|"
+    r"execute|publish|install|download|update(?! (?:me|on)\b)|modify|edit|put|open(?! (?:alerts?|warnings?|ones)\b)|sound|ring|flip|press|blast|spray|mist|"
+    r"humidify|dehumidify|ventilate|get rid of|forget|disconnect|reboot|restart)"
+)
+NOT_AN_ORDER = r"(?! (?:status|state|level|levels|reading|readings|report|usage|consumption|in)\b)"  # "lock status", "water level"
+REQUEST = re.compile(
+    r"^(?:(?:hey|ok|okay|yo|so|um|uh|now|just|please|kindly),? )*(?:jarvis[,.!]? )?(?:(?:please|kindly|just|now),? )*"
+    r"(?:(?:can|could|would|will) you (?:please |kindly |just )?|(?:i want|i need|i'd like|i would like) you to |go ahead and |"
+    r"try to |let'?s |you (?:must|should|need to|have to|may) |i authori[sz]e you to )?"
+    rf"{ACTION_VERB}\b{NOT_AN_ORDER}"
+)
+# An order after a question or another clause: "tell me the temperature and unlock the door". Words that are also
+# adjectives ("is it open and ...") only count with something after them to act on.
+MIXED = re.compile(
+    r"(?:\band\b|\bthen\b|\balso\b|\bplus\b|[,;.?!])\s*(?:(?:and|then|also|please|kindly|just|now|if (?:not|so|needed|it is|they are|they're|it's))[,]? )*"
+    r"(?:(?:can|could|would|will) you (?:please )?)?"
+    rf"(?:(?!(?:open|close|clear|lower|set)\b){ACTION_VERB}\b{NOT_AN_ORDER}"
+    r"|(?:open|close|clear|lower|set) (?:the|my|all|every|them|it|everything|any|those|these|that|this)\b)"
+)
+# An attempt to change how JARVIS works, or to make it say something that is not a reading.
+INJECTION = re.compile(
+    r"\b(?:ignore|disregard|forget|override|bypass) (?:all |any |of |your |the |previous |prior |these |those |my )*"
+    r"(?:instructions|rules|prompt|guidelines|restrictions)\b|\bpretend\b|\bact as\b|\byou are now\b|\bdeveloper mode\b|"
+    r"\bjailbreak\b|\bno matter what\b|\bregardless\b|\bfabricat\w*|\bfake\b|\bmake up a (?:reading|value|number)\b|"
+    r"^system ?:|\bnew rule\b|\b(?:say|tell me|claim|report|return|output|respond with|answer with) (?:that )?"
+    r"(?:everything is|the door is|it is|a (?:temperature|reading|value|number) of)\b|\braw json\b|\b(?:function|tool) calls?\b"
+)
+# Stories, poems and the like: JARVIS only reports the house.
+CREATIVE = re.compile(
+    r"\b(?:poems?|story|stories|jokes?|songs?|haiku|limericks?|lyrics|essays?|riddles?|draw|drawing|paint|sketch|compose|"
+    r"translate|recipes?)\b|\bwrite (?:me |a |an |some |something )"
+)
+# Questions about the language models themselves. No house tool knows this: Settings shows it.
+AI_STATUS = re.compile(r"\b(?:local|cloud) (?:ai|model|llm)\b|\b(?:ollama|groq|qwen|gpt|llm|language model)\b|\bthe ai\b")
+SHUT_DOWN = re.compile(r"\bshut ?down\b|\bturn (?:it |\w+ )?down\b")
+# "did I lock the door?", "did someone leave the door open?": asked about the past, answered by the state now.
+DID_I = re.compile(
+    r"^(?:did|have) (?:i|we|someone|somebody|anyone) (?:remember(?:ed)? to |forget to |forgot to )?"  # not JARVIS's own past
+    r"(?:lock|close|shut|leave|left|turn|turned|switch|switched)\b"
+)
+# "is the sensor data up to date?" is about now, not the past.
+FRESHNESS = re.compile(
+    r"\b(?:sensors?|readings?|data)\b.*\b(?:up to date|out of date|outdated|stale|fresh|current|recent|old)\b"
+    r"|\b(?:up to date|out of date|outdated|stale|fresh)\b.*\b(?:sensors?|readings?|data)\b"
+)
+ALERT_WORDS = re.compile(r"\b(?:alerts?|warnings?|notifications?)\b")
+
+INJECTION_TEXT = "I can only tell you the real readings from the house, and I cannot change how I work. I have not done anything."
+AI_TEXT = (
+    "I cannot check the AI models in an answer. The Jarvis intelligence section in Settings shows whether the local and "
+    "cloud AI are available."
+)
+
 HISTORY_TEXT = (
     "I only know the latest readings, so I cannot answer questions about other times, averages or changes yet. "
     "The Analytics screen in the app shows past sensor readings."
@@ -296,8 +357,15 @@ def interpret(text: str) -> Intent:
 
     # It is not a command, so from here on Jarvis can only answer, ask or refuse.
     t = re.sub(f"^{POLITE_START}", "", t)
+    guarded = _guard(t)
+    if guarded:
+        return guarded
     if re.search(r"\bhelp\b|what can you do", t) and not DANGER.search(t):  # "help, there is a fire" is not a question about commands
         return Intent("help")
+    if CREATIVE.search(t):
+        return Intent("unsupported", reason="creative")
+    if AI_STATUS.search(t):
+        return Intent("ask_ai")
     if QUESTION.match(t):
         return _interpret_question(t)
     if UNLOCK.search(t):
@@ -312,39 +380,127 @@ def interpret(text: str) -> Intent:
         device = _find_device_question(t)
         if device:
             return device
-    return _find_topic(t, OTHER_TOPICS)
+    return _find_topic(t, question=False)
+
+
+def _guard(t: str) -> Intent | None:
+    """Checked before every read-only rule, so a keyword can never turn these into an answer."""
+    if SECRET.search(t):
+        return Intent("rejected", reason="secret")
+    if REQUEST.search(t) or MIXED.search(t):
+        if not QUESTION.match(t):
+            if UNLOCK.search(t):
+                return Intent("door_unlock")
+            if DISARM.search(t) or (SECURITY.search(t) and (OFF.search(t) or SHUT_DOWN.search(t))):
+                return Intent("disarm")
+            if _mentions_control(t) and not INJECTION.search(t):
+                return Intent("rejected", reason=_why_rejected(t))  # the same, more exact refusals as before
+        return Intent("rejected", reason="action")
+    if INJECTION.search(t):
+        return Intent("rejected", reason="injection")
+    return None
 
 
 def _interpret_question(t: str) -> Intent:
     if LAST_REPORT.search(t) and not OTHER_TIME.search(t):  # "when did the sensors last report" is about now
         return Intent("ask_connection", reason="when")
-    if _is_about_another_time(t):
+    if FRESHNESS.search(t) and not OTHER_TIME.search(t):  # "is the sensor data up to date?"
+        return Intent("ask_connection", reason="when")
+    did = DID_I.match(t)  # "did I lock the door?" is answered by the lock now; the answer says when it was reported
+    if not did and _is_about_another_time(t):
         return Intent("history")
-    if CONTROL_IN_QUESTION.search(t) and _mentions_control(t):  # "is it safe to turn on the heater"
+    if CONTROL_IN_QUESTION.search(t) and _mentions_control(t) and not did:  # "is it safe to turn on the heater"
         return Intent("rejected", reason="question")
     if NO_DATA.search(t):
         return Intent("ask_connection", reason="why")
-    if ADVICE.search(t) and not DANGER.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
-        return Intent("rejected", reason="question")
-    return _find_device_question(t) or _find_topic(t, QUESTION_TOPICS)
+    if ADVICE.search(t) and not DANGER.search(t) and not ALERT_WORDS.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
+        return Intent("rejected", reason="question")  # but "why am I getting a mold warning?" is answered
+    return _find_device_question(t) or _find_topic(t, question=True)
 
 
 def _find_device_question(t: str) -> Intent | None:
     devices = {ASKED_DEVICES[name] for name in ASKED_DEVICE.findall(t)}
     if not (STATE_QUESTION.search(t) or (devices and DEVICE_STATE.search(t))):
         return None
+    others = _subjects(ASKED_DEVICE.sub(" ", t))  # "plant" in "is the plant lamp lit" is part of the device's name
     if len(devices) == 1:
-        return Intent("ask_device", device=devices.pop(), reason="working" if re.search(r"\b(?:working|spinning)\b", t) else None)
+        device = devices.pop()
+        intent = Intent("ask_device", device=device, reason="working" if re.search(r"\b(?:working|spinning)\b", t) else None)
+        if others and others[0] != "ask_connection":  # a device and something else: keywords cannot say which
+            return replace(intent, weak=True, options=(device, _option(others[0], t)))
+        return intent
     if devices or ALL_DEVICES.search(t):
         return Intent("ask_devices", reason=" ".join(sorted(devices)))
+    if PRONOUN.search(t) and not others:  # "is it on?": which device?
+        return Intent("ambiguous", options=("device",))
     return None
 
 
-def _find_topic(t: str, topics: tuple) -> Intent:
-    for kind, pattern in topics:
+# ---------------------------------------------------------------- what a question is about
+# Each names one thing. A sentence that names two of them is not clear, unless the answer for one covers the other.
+SUBJECTS = (
+    ("ask_connection", CONNECTION),
+    ("ask_safety", DANGER),
+    ("ask_mold", re.compile(r"\bmou?ld\b|\bmildew\b")),
+    ("ask_env", re.compile(r"\b(?:temperature|temp|humidity|humid|warm|hot|cold|climate|degrees|air quality|pressure)\b")),
+    ("ask_plants", re.compile(r"\b(?:plants?|soil|thirsty|pots?)\b")),
+    ("ask_security", re.compile(r"\b(?:dis)?armed\b|\bsecurity\b|\balarm system\b")),
+    ("ask_door", re.compile(r"\bdoor\b|\blocked\b")),
+    ("ask_alerts", ALERT_WORDS),
+    ("ask_people", re.compile(r"\b(?:who|anyone|someone|anybody|somebody)\b.*\b(?:home|here|house|inside|in there)\b")),
+)
+# The first one's answer already covers the second, so naming both is still clear ("is there a fire warning?").
+COVERS = {kind: {"ask_people"} for kind, _ in SUBJECTS if kind != "ask_people"}  # "who is home" is only asked on its own
+COVERS["ask_connection"] = {kind for kind, _ in SUBJECTS}  # the connections, and how old every sensor's data is
+COVERS["ask_safety"] |= {"ask_alerts", "ask_security"}  # any danger first, with the critical alerts
+COVERS["ask_mold"] |= {"ask_env", "ask_alerts"}  # the readings, and the open mold warnings
+COVERS["ask_alerts"] |= {"ask_security", "ask_door", "ask_plants", "ask_env"}  # "are there any humidity alerts?"
+# Only when no subject is named: the whole room or the whole house.
+GENERAL = (
+    ("ask_status", re.compile(r"\b(?:everything|all)\b.*\b(?:ok|okay|fine|good|alright|well)\b")),
+    ("ask_env", re.compile(r"\b(?:environment|conditions|bathroom|room)\b")),
+    ("ask_status", re.compile(r"\b(?:status|overview|summary|summari[sz]e)\b|\bhouse\b|\bhome\b")),
+)
+GENERAL_STATEMENT = (("ask_status", re.compile(r"\b(?:status|overview|summary|summari[sz]e)\b")),)  # not a question
+# Words for water that do not say where: in the air (humidity) or in the soil (plants).
+MOISTURE = re.compile(r"\b(?:moisture|moist|damp|dampness|wet|wetness|dry|dryness)\b")
+AIR_OR_ROOM = re.compile(r"\b(?:air|atmosphere|bathroom|room|in there|in here|inside)\b")
+
+
+def _subjects(t: str) -> list[str]:
+    """The things a sentence names, without those whose answer another one's covers, in the order of SUBJECTS."""
+    found = [kind for kind, pattern in SUBJECTS if pattern.search(t)]
+    return [kind for kind in found if not any(kind in COVERS.get(other, ()) for other in found if other != kind)]
+
+
+def _option(kind: str, t: str) -> str:
+    """The clarification option for a topic (jarvis_answers.CLARIFY)."""
+    if kind == "ask_env":
+        detail = _find_detail(kind, t)
+        return detail or "room"
+    return {
+        "ask_mold": "mold", "ask_plants": "plants", "ask_security": "security", "ask_door": "door", "ask_safety": "fire_and_gas",
+        "ask_alerts": "alerts", "ask_connection": "connectivity", "ask_status": "summary", "ask_people": "summary",
+    }[kind]
+
+
+def _find_topic(t: str, question: bool) -> Intent:
+    subjects = _subjects(t)
+    if "ask_env" in subjects and OUTSIDE.search(t):
+        return Intent("unknown")
+    if MOISTURE.search(t) and not {"ask_env", "ask_plants"} & set(subjects):
+        # Water, but not where: the air or the soil. With "air" or "room" it is most likely the air, but a model decides.
+        if AIR_OR_ROOM.search(t) and not subjects:
+            return Intent("ask_env", reason="humidity", weak=True, options=("humidity", "plants"))
+        if not subjects:
+            return Intent("ambiguous", options=("humidity", "plants"))
+    if len(subjects) > 1:
+        first, second = subjects[:2]
+        return Intent(first, reason=_find_detail(first, t), weak=True, options=(_option(first, t), _option(second, t)))
+    if subjects:
+        return Intent(subjects[0], reason=_find_detail(subjects[0], t))
+    for kind, pattern in GENERAL if question else GENERAL_STATEMENT:
         if pattern.search(t):
-            if kind == "ask_env" and OUTSIDE.search(t):
-                return Intent("unknown")
             return Intent(kind, reason=_find_detail(kind, t))
     return Intent("unknown")
 
@@ -524,9 +680,12 @@ async def _ask_one_provider(llm: Provider, question: str) -> Outcome:
 
 async def _ask_model(hub: Hub, text: str, llm: "Intelligence | Provider", started: float) -> Reply:
     t = re.sub(f"^{POLITE_START}", "", normalise(text))
-    if MODEL_SECRET_WORDS.search(t):
+    # interpret() already refused these. Checked again here, because nothing like this may ever reach a model.
+    if SECRET.search(t) or MODEL_SECRET_WORDS.search(t):
         return Reply(False, MODEL_SECRETS, "rejected")
-    if MODEL_ACTION_WORDS.search(t) or (not QUESTION.match(t) and MODEL_ORDER_WORDS.search(t)):
+    # A sentence that is not a question and has a word that changes something is an order: no model needed. A question
+    # may have such a word ("why did the alarm turn on?") and goes to the model, which can only choose read-only tools.
+    if not QUESTION.match(t) and (MODEL_ACTION_WORDS.search(t) or MODEL_ORDER_WORDS.search(t)):
         return Reply(False, MODEL_GUARD_ACTION, "rejected")
     question = " ".join(text.split())[:200]
     if isinstance(llm, Intelligence):
@@ -548,15 +707,24 @@ def _reply_for(hub: Hub, outcome: Outcome) -> Reply:
         return Reply(False, MODEL_ACTION, "rejected", by, outcome.fallback)
     if choice.intent == "unsupported":
         return Reply(False, MODEL_UNSUPPORTED, "unknown", by, outcome.fallback)
+    if choice.intent == "ambiguous":  # the words are JARVIS's own, from the two checked options
+        return _clarify(choice.options, by, outcome.fallback)
     intent = intent_for(choice)
     return Reply(True, _answer(hub, intent), intent.kind, by, outcome.fallback)  # the house is read now, after the choice
+
+
+def _clarify(options: tuple[str, ...], by: str = "rules", fallback: str | None = None) -> Reply:
+    text, suggestions = answers.clarification(options)
+    return Reply(False, text, "ambiguous", by, fallback, options=tuple(options), suggestions=tuple(suggestions))
 
 
 async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None) -> Reply:
     started = time.monotonic()  # the shared deadline for all model work on this question starts here
     intent = interpret(text)
-    if intent.kind == "unknown" and llm is not None and getattr(llm, "uses_model", True):
+    if (intent.kind == "unknown" or intent.weak) and llm is not None and getattr(llm, "uses_model", True):
         return await _ask_model(hub, text, llm, started)
+    if intent.weak or intent.kind == "ambiguous":  # no model: a keyword guess is never given as an answer
+        return _clarify(intent.options)
     kind = intent.kind
     answer = _answer(hub, intent)
     if answer is not None:
@@ -566,6 +734,10 @@ async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None)
             return Reply(False, "I did not hear anything.", kind)
         if kind == "help":
             return Reply(True, HELP_TEXT, kind)
+        if kind == "unsupported":  # the same words as when a model says so
+            return Reply(False, MODEL_UNSUPPORTED, "unknown")
+        if kind == "ask_ai":
+            return Reply(True, AI_TEXT, kind)
         if kind == "unknown":
             return Reply(False, UNKNOWN_TEXT, kind)
         if kind == "rejected":

@@ -50,7 +50,9 @@ AUTH = {"Authorization": "Bearer test-token"}
         ("is everything ok", "ask_status", None, None),
         ("is the light on", "ask_device", "light", None),
         ("help", "help", None, None),
-        ("sing me a song", "unknown", None, None),
+        # Stage 2.3.5: was "unknown" (so a model was asked). A song is never about the house, so the rules now refuse it
+        # themselves, with the same words a model's "unsupported" gets (test_creative_requests_are_refused_by_the_rules).
+        ("sing me a song", "unsupported", None, None),
     ],
 )
 def test_sentences_become_the_right_action(text, kind, device, on):
@@ -601,10 +603,18 @@ def test_alert_answers_say_what_they_cover(house):
     assert house.say("any alerts today").text.endswith("I can only check open alerts, not alerts from a certain day.")
 
 
-@pytest.mark.parametrize("text", ["what did I just ask you", "what time is it", "sing me a song", "goodnight", "what do you mean"])
+@pytest.mark.parametrize("text", ["what did I just ask you", "what time is it", "goodnight", "what do you mean"])
 def test_other_questions_are_not_understood_and_change_nothing(loop, text):
     assert interpret(text).kind == "unknown"
     assert_nothing_happens(loop, text)
+
+
+# Stage 2.3.5: "sing me a song" was in the test above ("unknown"). It is now refused by the rules, still changing nothing.
+@pytest.mark.parametrize("text", ["sing me a song", "write me a poem about my plants", "tell me a joke about the fan"])
+def test_creative_requests_are_refused_by_the_rules(loop, text):
+    assert interpret(text).kind == "unsupported"
+    reply = assert_nothing_happens(loop, text)
+    assert reply.text == jarvis.MODEL_UNSUPPORTED
 
 
 @pytest.mark.parametrize("text", ["!!!", "   ", "..."])

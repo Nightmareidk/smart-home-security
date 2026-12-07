@@ -54,9 +54,10 @@ software can be built and tested without hardware.
 - **Jarvis**: the "brain" is in the server (`backend/app/jarvis.py`, `POST /api/jarvis`). `ai/jarvis/` adds the
   ears and voice (Whisper, Piper, the "Hey Jarvis" wake word) and speaks house alerts. An optional language
   model (`backend/app/llm.py`: Ollama on the laptop, or Groq in the cloud when that is allowed) can choose a read-only
-  tool for questions the rules do not understand; it never controls anything. `backend/app/intelligence.py` keeps the
-  intelligence mode chosen in the app's Settings (local, cloud, automatic local-first, or rules only) and decides which
-  model a question may reach (`docs/JARVIS_LLM.md`).
+  tool for questions the rules do not understand, or only match by loose keywords; it never controls anything.
+  `backend/app/intelligence.py` keeps the intelligence mode chosen in the app's Settings (local, cloud, automatic
+  local-first, or rules only) and decides which model a question may reach. Secrets and orders are refused before any
+  rule or model, and JARVIS asks back when a question could mean two things (`docs/JARVIS_LLM.md`).
 - **Camera AI** (`ai/vision/`): YOLO finds people (and fire or smoke if given a trained model).
 - **Face recognition** (`ai/face/`): OpenCV face models; faces are stored only as numbers, on the laptop.
 

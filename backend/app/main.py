@@ -224,6 +224,8 @@ async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
     answer = {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
     if reply.fallback:  # only when automatic mode used the cloud because the local AI could not answer
         answer["fallback"] = {"from": "local", "reason": reply.fallback}
+    if reply.suggestions:  # only when JARVIS asks what was meant: whole read-only questions, written by JARVIS
+        answer["suggestions"] = list(reply.suggestions)
     return answer
 
 
