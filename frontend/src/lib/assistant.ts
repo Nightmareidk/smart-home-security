@@ -85,6 +85,8 @@ const FALLBACK_WHY: Record<string, string> = { starting: 'was still starting', t
  * model that really chose this answer, as the server said, never the mode chosen now. */
 export function understoodNote(reply: JarvisReply): string | null {
   const by = reply.understood_by === 'local_model' ? 'local' : reply.understood_by === 'cloud_model' ? 'cloud' : null;
+  // Stage 2.3.7: a follow-up ("and yesterday?") is understood by the rules with the last question of this conversation.
+  if (reply.followup === true && reply.ok) return 'Continued from your earlier question';
   if (!by) return null;
   const why = by === 'cloud' && reply.fallback ? ` because the local AI ${FALLBACK_WHY[reply.fallback.reason] ?? 'could not answer'}` : '';
   if (isQuestionBack(reply)) {
@@ -97,9 +99,29 @@ export function understoodNote(reply: JarvisReply): string | null {
   return `Understood by the ${by} AI${why} · facts from ${reply.intent === 'ask_history' ? 'the saved history' : 'the house sensors'}`;
 }
 
+// ---------------------------------------------------------------- conversations (Stage 2.3.7)
+/** What the app sends to start a conversation. The server makes the real id and sends it back. */
+export const NEW_CONVERSATION = 'new';
+const CONVERSATION_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/** Only a server that says so keeps conversations. An older one refuses the field, so it is never sent there. */
+export function supportsMemory(status: JarvisStatus | null): boolean {
+  return typeof status?.memory?.idle_minutes === 'number';
+}
+
+/** The id to send with the next question: the one the server sent back (a new one when it had forgotten the old one). */
+export function nextConversation(current: string, reply: JarvisReply): string {
+  return typeof reply.conversation === 'string' && CONVERSATION_ID.test(reply.conversation) ? reply.conversation : current;
+}
+
 /** JARVIS asks what was meant instead of guessing (Stage 2.3.5). Not a failure, so it is not shown as one. */
 export function isQuestionBack(reply: JarvisReply): boolean {
   return reply.intent === 'ambiguous';
+}
+
+/** Stage 2.3.7: JARVIS could not tell what a follow-up meant and asks for the whole question. Not a failure either. */
+export function asksAgain(reply: JarvisReply): boolean {
+  return reply.intent === 'context_missing';
 }
 
 /** The whole questions JARVIS suggests with a question back. Only text, at most three, and never sent by themselves:

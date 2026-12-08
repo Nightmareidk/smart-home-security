@@ -1,12 +1,22 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { StatusPill } from '@/components/status-pill';
 import { Muted } from '@/components/ui';
 import { ApiError } from '@/lib/api';
-import { isQuestionBack, modelLine, modeLine, suggestionsOf, understoodNote } from '@/lib/assistant';
+import {
+  asksAgain,
+  isQuestionBack,
+  modelLine,
+  modeLine,
+  NEW_CONVERSATION,
+  nextConversation,
+  suggestionsOf,
+  supportsMemory,
+  understoodNote,
+} from '@/lib/assistant';
 import { useConnection } from '@/lib/connection';
 import type { JarvisStatus } from '@/lib/types';
 import { colors, radius, space } from '@/theme';
@@ -25,18 +35,23 @@ interface Message {
 const TONES = { good: colors.accent, muted: colors.muted, warning: colors.warning };
 
 const EXAMPLES = ['Turn on the light', 'Is there a mold risk?', 'Who is home?', 'Water the plants', 'Lock the door', 'Is everything okay?'];
+const GREETING: Message = { from: 'jarvis', text: "Hi, I'm Jarvis. Type a command or a question. Say help to hear what I can do. I never unlock the door." };
 
 export default function Jarvis() {
   const { api, status } = useConnection();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [messages, setMessages] = useState<Message[]>([
-    { from: 'jarvis', text: "Hi, I'm Jarvis. Type a command or a question. Say help to hear what I can do. I never unlock the door." },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [model, setModel] = useState<JarvisStatus | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Stage 2.3.7: this screen's conversation with the server, so "and yesterday?" follows the last question. Only the id
+  // is kept here; the server remembers what the last question was about, for 15 minutes. Another server: a new one.
+  const conversation = useRef(NEW_CONVERSATION);
+  useEffect(() => {
+    conversation.current = NEW_CONVERSATION;
+  }, [api]);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
 
   // An older server has no status: then nothing is shown, and Jarvis works as before. Read again whenever this tab is
@@ -47,6 +62,13 @@ export default function Jarvis() {
   useFocusEffect(refreshModel);
   const mode = modeLine(model);
   const state = modelLine(model);
+  const memory = supportsMemory(model);
+
+  const newConversation = () => {
+    conversation.current = NEW_CONVERSATION;
+    setMessages([GREETING]);
+    setText('');
+  };
 
   const add = (m: Message) => {
     setMessages((old) => [...old, m]);
@@ -60,9 +82,12 @@ export default function Jarvis() {
     add({ from: 'me', text: t });
     setBusy(true);
     try {
-      const res = await api.jarvis(t);
+      // An older server has no memory and refuses the field: then every question is on its own, as before.
+      const status = model ?? (await api.jarvisStatus().catch(() => null));
+      const res = await api.jarvis(t, supportsMemory(status) ? conversation.current : undefined);
+      conversation.current = nextConversation(conversation.current, res);
       // A question back is not a failure: JARVIS did not guess. Its suggestions are only offered, never sent.
-      add({ from: 'jarvis', text: res.reply, failed: !res.ok && !isQuestionBack(res), note: understoodNote(res), suggestions: suggestionsOf(res) });
+      add({ from: 'jarvis', text: res.reply, failed: !res.ok && !isQuestionBack(res) && !asksAgain(res), note: understoodNote(res), suggestions: suggestionsOf(res) });
     } catch (e) {
       add({ from: 'jarvis', text: e instanceof ApiError ? e.message : 'Something went wrong.', failed: true });
     } finally {
@@ -74,9 +99,22 @@ export default function Jarvis() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ paddingTop: insets.top + space.lg, paddingHorizontal: space.lg, gap: 8 }}>
-        <Text style={styles.title} accessibilityRole="header">
-          Jarvis
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title} accessibilityRole="header">
+            Jarvis
+          </Text>
+          {memory ? (
+            <Pressable
+              onPress={newConversation}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="New conversation"
+              accessibilityHint="Clears the messages. Jarvis forgets what you asked before."
+              style={[styles.newChat, { opacity: busy ? 0.4 : 1 }]}>
+              <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>New conversation</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <StatusPill status={status} />
         {mode ? (
           <Pressable
@@ -156,6 +194,8 @@ export default function Jarvis() {
 
 const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  newChat: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
   mode: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   bubble: { maxWidth: '85%', borderRadius: radius.lg, paddingHorizontal: 14, paddingVertical: 10 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.accent },

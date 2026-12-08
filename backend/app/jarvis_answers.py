@@ -862,7 +862,8 @@ def history_limit(reason: str, fire: dict | None = None) -> str:
 
 
 def period_clarification(suggestions: list[str]) -> str:
-    """Which period: the user asks again in full (there is no memory of the question yet)."""
+    """Which period. Without a conversation the user asks again in full; with one, a short answer is enough (Stage 2.3.7:
+    jarvis.run then adds SHORT_ANSWER_HINT)."""
     return (f"Which period do you mean? I can answer for {HISTORY_PERIODS}. Try asking "
             f"{join([f'\"{s}\"' for s in suggestions], 'or')}")
 
@@ -875,3 +876,33 @@ MOLD_NO_PREDICTION = ("I cannot predict whether mold will grow. This is the risk
 def danger_first(fire: dict | None) -> str:
     """A fire or gas danger now, said before any answer about the past. Empty when there is none."""
     return " ".join(_dangers(fire)) if fire else ""
+
+
+# ---------------------------------------------------------------- conversation memory (Stage 2.3.7, docs/JARVIS_MEMORY.md)
+_WHOLE_QUESTION = 'Please ask the whole question, such as "What was the average temperature yesterday?"'
+CONTEXT_MISSING = {
+    # nothing usable is remembered, or the follow-up does not say clearly what it is about: never a guess
+    "unclear": f"I am not sure what that refers to. {_WHOLE_QUESTION}",
+    # the app's conversation is not known here: forgotten after 15 minutes without a question, a restart, another server
+    "forgotten": "I no longer remember what we were talking about. I forget a conversation after 15 minutes without a "
+                 f"question, and when the server restarts. {_WHOLE_QUESTION}",
+}
+# Memory only helps to answer questions. A sentence that would act on "it" or "them" is never carried out.
+CONTEXT_ACTION = ("I only use our conversation to answer questions, never to control anything, so I have not done anything. "
+                  "To control something, give me one exact command, such as {example}.")
+# Added to a question back when the app keeps a conversation, so a short answer is enough.
+SHORT_ANSWER_HINT = {
+    "period": ' You can also just say the period, such as "yesterday".',
+    "device": " You can also just name the device.",
+    "options": " You can also just answer with one of them.",
+}
+
+
+def context_action(device: str | None, on: bool | None) -> str:
+    if device in DEVICES and on is not None:
+        example = f'"turn {"on" if on else "off"} the {DEVICES[device]}"'
+    elif device in DEVICES:
+        example = f'"turn off the {DEVICES[device]}"'
+    else:
+        example = '"turn off the fan" or "lock the door"'
+    return CONTEXT_ACTION.format(example=example)

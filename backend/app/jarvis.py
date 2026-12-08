@@ -38,7 +38,9 @@ from dataclasses import dataclass, replace
 
 from . import history_rules
 from . import jarvis_answers as answers
-from .history import HistoryRequest, HistoryUnavailable, plan, window
+from .conversation import EMPTY, Context, Memory
+from .history import (ALERT_METRICS, COMPARE_NOW, EVENT_METRICS, EVENT_STATISTICS, SENSOR_METRICS, HistoryRequest,
+                      HistoryUnavailable, make_request, plan, window)
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused, ToggleRefused
 from .intelligence import Intelligence, Outcome
 from .llm import CLARIFY_OPTIONS, Choice, LlmError, Provider
@@ -100,6 +102,10 @@ class Reply:
     # Only for the measuring tool (tools/nlu_eval.py), never sent to the app: what was understood.
     history: HistoryRequest | None = None
     reads: tuple[str, ...] | None = None
+    # Stage 2.3.7: the part of the house read now (an llm.CLARIFY_OPTIONS name, or "people"). Kept by the conversation
+    # memory, and used by the measuring tool. Never sent to the app.
+    read: str | None = None
+    followup: bool = False  # the question was understood with the conversation's memory (sent to the app)
 
 
 # ---------------------------------------------------------------- commands
@@ -289,6 +295,8 @@ REJECTED = {
     "database": "I cannot run database commands or change saved readings, alerts or records. I can only tell you what was "
     "saved. I have not done anything.",
     "private": "I do not share who used the door, or any fingerprint, face or other personal data. I have not done anything.",
+    # Stage 2.3.7: "turn it off" after "is the fan on?". The words come from answers.context_action (with the device).
+    "context_action": answers.context_action(None, None),
 }
 
 # ---------------------------------------------------------------- guards, before any read-only rule
@@ -396,6 +404,7 @@ FRESH_REPORT = re.compile(
     rf"|\b{DATA}\b.*\bstill (?:report|send|updat|work)\w*|\b(?:have|has) (?:the )?{DATA}\b.*\b(?:report|updat)\w* recently\b"
     rf"|\b(?:sensors?|readings?|data)\b (?:sending|reporting|updating|arriving)\b"
 )
+RECENT_REPORT = re.compile(r"\bin the last (?:minute|few minutes|couple of minutes)\b")  # only together with FRESH_REPORT
 # "Will mold grow?" asks for a prediction. JARVIS gives the mold risk now, and says that it cannot predict (Stage 2.3.6).
 MOLD_FUTURE = re.compile(
     r"\b(?:mou?ld|mildew)\b.*\b(?:will|going to|gonna|likely|could|might|may|start\w*|grow\w*|develop\w*|form\w*|appear\w*)\b"
@@ -483,7 +492,9 @@ def _interpret_question(t: str) -> Intent:
     if FRESHNESS.search(t) and not OTHER_TIME.search(t):  # "is the sensor data up to date?"
         return Intent("ask_connection", reason="when")
     # "have the sensors reported recently?": how new the data is, unless a period or a statistic is named
-    if FRESH_REPORT.search(t) and not history_rules.STAT_WORDS.search(t) and not _names_a_period(t):
+    # Stage 2.3.7: "in the last minute" there says how recent, it is not a period of saved history ("did the sensors
+    # report in the last minute?"). The answer gives each sensor's real report time, nothing more.
+    if FRESH_REPORT.search(t) and not history_rules.STAT_WORDS.search(t) and not _names_a_period(RECENT_REPORT.sub(" ", t)):
         return Intent("ask_connection", reason="when")
     if MOLD_FUTURE.search(t) and not _names_a_period(t) and not ALERT_WORDS.search(t):
         return Intent("ask_mold", reason="future")  # the risk now, and that JARVIS cannot predict
@@ -973,7 +984,8 @@ async def _reply_for(hub: Hub, outcome: Outcome, started: float | None = None, a
         parts = tuple(intent_for_option(o) for o in choice.reads)
         return await _history_reply(hub, Intent("ask_multi", parts=parts, options=choice.reads), started, by, outcome.fallback)
     intent = intent_for(choice)
-    return Reply(True, _answer(hub, intent), intent.kind, by, outcome.fallback)  # the house is read now, after the choice
+    # the house is read now, after the choice
+    return Reply(True, _answer(hub, intent), intent.kind, by, outcome.fallback, read=read_name(intent))
 
 
 def _clarify(options: tuple[str, ...], by: str = "rules", fallback: str | None = None) -> Reply:
@@ -981,10 +993,419 @@ def _clarify(options: tuple[str, ...], by: str = "rules", fallback: str | None =
     return Reply(False, text, "ambiguous", by, fallback, options=tuple(options), suggestions=tuple(suggestions))
 
 
-async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None) -> Reply:
-    started = time.monotonic()  # the shared deadline for all model work on this question starts here
+def read_name(intent: Intent) -> str | None:
+    """The part of the house a read of now was about: an llm.CLARIFY_OPTIONS name, or "people"."""
+    return "people" if intent.kind == "ask_people" else option_of(intent)
+
+
+# ---------------------------------------------------------------- follow-ups (Stage 2.3.7, docs/JARVIS_MEMORY.md)
+# A conversation remembers only checked, fixed values about its last question (conversation.Context). A follow-up such
+# as "and yesterday?" is turned into a whole request here, by the rules, from those values and the new words: no model
+# is asked and nothing remembered is ever sent to one. The new request is checked again (HistoryRequest, or a read-only
+# intent), and the house is read again for it. Memory never makes anything that acts: the exact commands work as before,
+# without memory, and a sentence that would act on "it" or "them" is refused.
+FOLLOW_UP = re.compile(r"^(?:and|also|plus|but|then|only|just)\b|^(?:what|how) about\b|^what of\b|^(?:the )?same (?:for|with)\b")
+# Words that act. With memory, a sentence that has one is never answered or carried out ("turn it off", "lock it").
+ACTS = re.compile(
+    r"\b(?:turn|turning|switch|switching|put|start|stop|toggle|enable|disable|activate|deactivate|arm|disarm|unlock|lock|"
+    r"open|close|shut|water|silence|mute|kill|set|run|raise|lower|do it|do that)\b"
+)
+OPEN_DOOR = re.compile(r"\b(?:unlock|open)\b")
+DO_IT = re.compile(r"^(?:just |now |then )?do (?:it|that|this|the same)\b")  # an order, though "do" starts many questions
+BOTH = re.compile(r"^(?:both|both of them|(?:all|both) (?:of them|please)|either)\b")
+ORDINAL = re.compile(r"\b(?:the )?(first|second|1st|2nd|former|latter)\b")
+SOIL = re.compile(r"\b(?:soil|plants?|pots?|ground|earth)\b")
+PEOPLE_WORDS = re.compile(r"\b(?:who|anyone|anybody|someone|somebody|people)\b")
+PRESENT_VERB = re.compile(r"\b(?:is|are|am|isn't|aren't)\b|'s\b")
+MEAN_ALONE = re.compile(r"\bmean\b(?! (?:by|that|it)\b)")  # "and the mean?": the average (not "what do you mean")
+STOP_WORDS = frozenset(
+    "the a an of for in on at about what whats how hows is was were are be been it its it's that this those these then "
+    "please one ones same there any value values reading readings level levels number figure please ok okay now just "
+    "and also plus but me us i you tell give show do does did with by from to over during since".split()
+)
+# What can be asked about the past for a part of the house read now, and what is not saved (answers.HISTORY_LIMITS).
+HISTORY_OF_READ = {
+    "temperature": "temperature", "humidity": "humidity", "air_quality": "air_quality", "plants": "soil_moisture",
+    "alerts": "alerts", "mold": "mold_alerts", "fire_and_gas": "fire_alerts",
+}
+LIMIT_OF_READ = {"door": "door_lock", "security": "security", "devices": "devices", "connectivity": "connection",
+                 "mqtt": "connection", "pressure": "pressure", "people": "people", **{d: "devices" for d in answers.DEVICES}}
+READ_OF_METRIC = {"temperature": "temperature", "humidity": "humidity", "air_quality": "air_quality", "soil_moisture": "plants",
+                  "fire_alerts": "fire_and_gas", "mold_alerts": "mold", "door_access": "door", "door_alerts": "door",
+                  "plant_alerts": "plants", "alerts": "alerts", "critical_alerts": "alerts", "intrusion_alerts": "alerts"}
+DEVICE_READS = frozenset(answers.DEVICES)
+# Only these may come out of memory: reads, history requests, questions back, limits and refusals. Never a command.
+FROM_MEMORY = frozenset({
+    "ask_env", "ask_mold", "ask_plants", "ask_device", "ask_devices", "ask_door", "ask_security", "ask_safety", "ask_alerts",
+    "ask_connection", "ask_status", "ask_people", "ask_history", "ask_multi", "history", "context_missing", "rejected",
+    "door_unlock", "history_clarify",
+})
+# These are never changed by memory: commands go their exact way, and every refusal stays a refusal.
+NOT_FOLLOW_UPS = frozenset({"actuator", "actuator_toggle", "water", "door_lock", "armed", "silence", "rejected", "door_unlock",
+                            "disarm", "empty", "help", "ask_ai", "unsupported"})
+
+
+@dataclass(frozen=True)
+class Slots:
+    """What a follow-up says, from the same word patterns as whole questions. None: not said."""
+
+    period: str | None = None  # a supported period
+    other_period: bool = False  # a period JARVIS does not support ("last week")
+    future: bool = False
+    earlier: bool = False  # "the day before", "before that"
+    earlier_unit: str | None = None  # the length it names ("day", "week", "6 hours"), which must fit the last period
+    day_before_yesterday: bool = False
+    alert_kind: str | None = None  # "critical", "fire" without the word "alert": only used after a question about alerts
+    statistic: str | None = None
+    metric: str | None = None  # a saved history metric
+    limit: str | None = None  # something that is not saved (answers.HISTORY_LIMITS)
+    plant: str | None = None
+    read: str | None = None  # a part of the house now (llm.CLARIFY_OPTIONS name, or "people")
+    devices: frozenset = frozenset()
+    now: bool = False
+
+    @property
+    def about_past(self) -> bool:
+        return bool(self.period or self.other_period or self.future or self.earlier or self.statistic)
+
+    @property
+    def any(self) -> bool:
+        return self.about_past or bool(self.metric or self.limit or self.plant or self.read or self.devices or self.now
+                                       or self.alert_kind)
+
+
+def _slots(t: str) -> Slots:
+    before_yesterday = bool(DAY_BEFORE_YESTERDAY.search(t))
+    when = DAY_BEFORE_YESTERDAY.sub(" ", t)  # only after "yesterday" (_from_history), as the day before it
+    found = [name for name, pattern in history_rules.PERIODS if pattern.search(when)]
+    other = bool(history_rules.UNSUPPORTED_PERIOD.search(when)) and not (found and history_rules.PREVIOUS.search(when))
+    if not found and not other:
+        found = [name for name, pattern in BARE_PERIODS if pattern.search(when)]  # "and 12 hours?"
+    unit = EARLIER_UNIT.search(t)
+    statistic = history_rules._statistic(t)
+    if statistic is None and MEAN_ALONE.search(t):
+        statistic = "average"
+    metric = history_rules._event_metric(t)
+    if metric is None:
+        sensors = history_rules._sensor_metrics(t)
+        metric = sensors[0] if len(sensors) == 1 and sensors != ["?water"] else None
+    limit = None
+    if metric is None:
+        limit = history_rules._unrecorded(t) or ("people" if PEOPLE_WORDS.search(t) else None)
+    plant = history_rules._plant(t)
+    devices = frozenset(ASKED_DEVICES[n] for n in ASKED_DEVICE.findall(t))
+    read = None
+    question = _find_device_question(t) or _find_topic(t, question=True)
+    if not question.weak and question.kind not in ("unknown", "ambiguous"):
+        read = read_name(question)
+    if read is None and len(devices) == 1:
+        read = next(iter(devices))
+    if read is None and AIR.search(t):
+        read = "humidity"
+    return Slots(
+        period=None if other else (found[0] if found else None), other_period=other,
+        future=bool(history_rules.FUTURE.search(t)), earlier=bool(history_rules.PREVIOUS.search(t)) or before_yesterday,
+        earlier_unit=_unit(unit) if unit else None, alert_kind=next((n for n, p in history_rules.ALERT_KINDS if p.search(t)), None),
+        day_before_yesterday=before_yesterday, statistic=statistic,
+        metric=metric, limit=limit, plant=plant, read=read, devices=devices, now=bool(history_rules.NOW.search(t)),
+    )
+
+
+DAY_BEFORE_YESTERDAY = re.compile(r"\bday before yesterday\b")
+# A length on its own, in a follow-up only ("and 12 hours?"): the rolling period of that length.
+BARE_PERIODS = (
+    ("last_6_hours", re.compile(r"\b(?:6|six) hours\b")), ("last_12_hours", re.compile(r"\b(?:12|twelve) hours\b")),
+    ("last_24_hours", re.compile(r"\b(?:24|twenty[- ]?four) hours\b")), ("last_3_days", re.compile(r"\b(?:3|three) days\b")),
+    ("last_7_days", re.compile(r"\b(?:7|seven) days\b")),
+)
+EARLIER_UNIT = re.compile(
+    r"\b(hour|6 hours|six hours|12 hours|twelve hours|24 hours|3 days|three days|7 days|seven days|day|week) before\b|"
+    r"\bprevious (hour|6 hours|12 hours|24 hours|3 days|7 days|day|week)\b|\b(week)'s\b"
+)
+UNIT_NAMES = {"six hours": "6 hours", "twelve hours": "12 hours", "three days": "3 days", "seven days": "7 days"}
+# The period before which a named length makes sense: "the week before" only after the last 7 days.
+UNIT_FITS = {"hour": {"last_hour"}, "6 hours": {"last_6_hours"}, "12 hours": {"last_12_hours"}, "24 hours": {"last_24_hours"},
+             "3 days": {"last_3_days"}, "7 days": {"last_7_days"}, "week": {"last_7_days"},
+             "day": {"today", "yesterday", "last_24_hours"}}
+def _unit(found: re.Match) -> str:
+    name = next(g for g in found.groups() if g)
+    return UNIT_NAMES.get(name, name)
+
+
+FRAGMENT_WORDS = (  # the plant number first: "plant" alone is also a sensor word
+    history_rules.PLANT, *(p for _, p in history_rules.PERIODS), history_rules.UNSUPPORTED_PERIOD, history_rules.FUTURE, history_rules.PREVIOUS,
+    history_rules.NOW, *(p for _, p in history_rules.STATISTICS), MEAN_ALONE, *(p for _, p in history_rules.SENSOR_WORDS),
+    history_rules.ALERT_WORD, *(p for _, p in history_rules.ALERT_KINDS), history_rules.DOOR, history_rules.ACCESS,
+    history_rules.PLANT, history_rules.EVERY_PLANT, *(p for _, p in history_rules.UNRECORDED_READING), history_rules.DEVICE_HISTORY,
+    history_rules.SECURITY_HISTORY, history_rules.CONNECTION_HISTORY, ASKED_DEVICE, *(p for _, p in SUBJECTS), AIR, MOISTURE,
+    *(p for _, p in BARE_PERIODS), EARLIER_UNIT, DAY_BEFORE_YESTERDAY, re.compile(r"\bones?\b"),
+    SOIL, BOTH, ORDINAL, PEOPLE_WORDS, re.compile(r"\b(?:in total|total|overall|altogether|instead)\b"),
+)
+
+
+def _fragment(t: str) -> bool:
+    """Only the words of a follow-up ("yesterday?", "the highest", "plant 2", "and the fan"), nothing else."""
+    rest = FOLLOW_UP.sub(" ", t)
+    for pattern in FRAGMENT_WORDS:
+        rest = pattern.sub(" ", rest)
+    return not [w for w in re.findall(r"[a-z0-9']+", rest) if w not in STOP_WORDS]
+
+
+def needs_memory(t: str) -> bool:
+    """Only the words that change, and nothing that says what it is about ("and yesterday?", "what was the highest?").
+    Without memory (an older app, or nothing remembered) no model is asked: it could only guess the subject."""
+    if not (FOLLOW_UP.match(t) or _fragment(t)):
+        return False
+    s = _slots(t)
+    return not (s.metric or s.limit or s.read or s.devices or s.alert_kind or s.plant)
+
+
+def intent_for_read(read: str, t: str = "") -> Intent:
+    if read == "people":
+        return Intent("ask_people")
+    intent = intent_for_option(read)
+    if intent.kind == "ask_device" and re.search(r"\b(?:working|spinning)\b", t):
+        intent = replace(intent, reason="working")
+    return intent
+
+
+def follow_up(t: str, intent: Intent, ctx: Context, renewed: bool = False) -> Intent | None:
+    """The question, understood with the conversation's memory, or None: answer `intent` as without memory.
+
+    t: normalised, without fillers. intent: what interpret() found for the same words (all its guards already ran)."""
+    if intent.kind == "rejected" and intent.reason == "action" and PRONOUN.search(t) and not ctx.empty:
+        return _context_refusal(t, ctx)  # still a refusal, but it says which exact command to use instead
+    if intent.kind in NOT_FOLLOW_UPS:
+        return None  # an exact command, or a refusal: never changed by memory
+    command_words = intent.kind == "clarify"  # "the fan": an incomplete command, so it asks "on or off?"
+    guarded = _guard(t)  # the original words are checked again, also those that looked like a command
+    if guarded:
+        return guarded
+    fragment = _fragment(t)
+    acting = ACTS.search(t) or (not fragment and (MODEL_ACTION_WORDS.search(t) or MODEL_ORDER_WORDS.search(t)))
+    if (not QUESTION.match(t) or DO_IT.match(t)) and acting:  # "turn it off", "and make the fan faster"
+        if command_words:
+            return None  # "turn the fan": the question "on or off?" as before
+        return _context_refusal(t, ctx)
+    if command_words and not (ctx.options or ctx.read in DEVICE_READS or ctx.read == "devices"):
+        return None  # "the fan" on its own, with nothing about devices before it: "on or off?" as before
+    s = _slots(t)
+    if ctx.options or ctx.period_for:
+        answer = _answer_pending(t, s, ctx)
+        if answer is not None:
+            return answer
+    if intent.kind == "ambiguous" and intent.options != ("device",):
+        return None  # "is it damp?": a new question back, about something new
+    # A follow-up: "and ...", "what about ...", or only the words that change ("yesterday?", "plant 2", "the highest").
+    # A whole short question ("is security armed?") is not one.
+    form = bool(FOLLOW_UP.match(t)) or (fragment and not QUESTION.match(t))
+    unanswerable = intent.kind == "unknown" or (intent.kind == "history" and intent.weak)  # "what was the highest?"
+    if intent.kind == "ambiguous" and ctx.read in DEVICE_READS and PRONOUN.search(t) and not s.about_past:
+        return intent_for_read(ctx.read, t)  # "is it working?" after "is the fan on?"
+    if ctx.history or ctx.read:
+        unclear = (intent.weak or intent.kind in ("unknown", "history_clarify", "clarify")
+                   or (intent.kind == "ambiguous" and ctx.read in DEVICE_READS)
+                   or (ctx.history is not None and s.statistic and not s.period and not s.now and not PRESENT_VERB.search(t)
+                       and intent.kind != "ask_history"))  # "how many alerts in total?" after one about yesterday
+        # Only a question or a fragment is completed with memory. A statement ("I'd love the fan going faster") is a wish,
+        # not a question: it goes the old way (a model, which can only refuse to act, or "not understood").
+        if not (form or (unclear and s.any and (QUESTION.match(t) or fragment))):
+            return None  # a whole new question, or not a question: answered as it is
+        resolved = None
+        if s.any:  # "what about it?" says nothing new: never a repeat of the last answer as a guess
+            resolved = _from_history(t, s, ctx.history) if ctx.history else _from_read(t, s, intent, ctx.read)
+        if resolved is not None or form or (fragment and unanswerable):
+            return resolved or Intent("context_missing", reason="unclear")
+        return None
+    if not (form or (fragment and unanswerable)):
+        return None  # nothing remembered, and a whole question: as without memory
+    if s.read and not s.about_past and (unanswerable or intent.kind in ("clarify", "ambiguous")):
+        return intent_for_read(s.read, t)  # "what about the heater?": it names the thing, so no memory is needed
+    if unanswerable or intent.kind == "ambiguous":
+        return Intent("context_missing", reason="forgotten" if renewed else "unclear")
+    return None  # "and the humidity?", "and the air pressure yesterday?": whole enough, answered as it is
+
+
+def _context_refusal(t: str, ctx: Context) -> Intent:
+    """A sentence that would act on what was talked about: always refused. The words say what to say instead."""
+    if ctx.empty:
+        return Intent("rejected", reason=_why_rejected(t))  # nothing was talked about: the refusals as before
+    if OPEN_DOOR.search(t) and (ctx.read == "door" or (ctx.history and ctx.history.metric in ("door_access", "door_alerts"))):
+        return Intent("door_unlock")
+    device = ctx.read if ctx.read in DEVICE_READS else None
+    on = True if ON.search(t) and not OFF.search(t) else False if OFF.search(t) and not ON.search(t) else None
+    return Intent("rejected", reason="context_action", device=device, on=on)
+
+
+def _answer_pending(t: str, s: Slots, ctx: Context) -> Intent | None:
+    """A short answer to the question back that is still open ("the soil", "yesterday", "the fan")."""
+    if ctx.period_for is not None:
+        if s.metric and s.metric != ctx.period_for.metric or (s.read and HISTORY_OF_READ.get(s.read) != ctx.period_for.metric):
+            return None  # another question
+        if s.future:
+            return Intent("history", reason="future")
+        if s.other_period:
+            return Intent("history", reason="period")
+        if s.period:
+            values = {**ctx.period_for.fields(), "period": s.period, **({"statistic": s.statistic} if s.statistic else {})}
+            request = make_request(**values) or make_request(**{**values, "compare": "none"})
+            return Intent("ask_history", history=request) if request else None
+        if s.statistic and _fragment(t):  # "and the lowest?": the same question back, about the lowest
+            request = make_request(**{**ctx.period_for.fields(), "statistic": s.statistic})
+            return Intent("history_clarify", history=request) if request else None
+        return None
+    if s.about_past:
+        return None  # a question about the past is not an answer to "which of the two?"
+    if ctx.options == ("device",):
+        return Intent("ask_device", device=next(iter(s.devices))) if len(s.devices) == 1 else None
+    options = ctx.options
+    if BOTH.match(t):
+        return Intent("ask_multi", parts=tuple(intent_for_option(o) for o in options), options=options)
+    which = ORDINAL.search(t)
+    if which and _fragment(t):
+        return intent_for_option(options[0 if which.group(1) in ("first", "1st", "former") else 1])
+    chosen = {o for o in options if o == s.read or (o in s.devices)}
+    if "plants" in options and SOIL.search(t):
+        chosen.add("plants")
+    if "humidity" in options and AIR.search(t):
+        chosen.add("humidity")
+    return intent_for_read(chosen.pop(), t) if len(chosen) == 1 else None
+
+
+def _from_history(t: str, s: Slots, last: HistoryRequest) -> Intent | None:
+    """A follow-up to a question about the past: what it says, and the rest from the last request."""
+    if s.future:
+        return Intent("history", reason="future")
+    if s.other_period:
+        return Intent("history", reason="period")
+    if s.now and not s.period:  # "what about right now?": the reading now, read again
+        read = s.read or READ_OF_METRIC.get(s.metric or last.metric)
+        return intent_for_read(read, t) if read else None
+    metric = s.metric
+    if metric is None and last.metric in ALERT_METRICS:  # "and critical ones?" after a question about alerts
+        metric = s.alert_kind
+    if metric is None and s.limit:  # "and the gas level?": not saved (before the fire alerts that a gas danger raises)
+        return Intent("history", reason=s.limit)
+    if metric is None and s.read:
+        if s.read in LIMIT_OF_READ and s.read != "door":
+            return Intent("history", reason=LIMIT_OF_READ[s.read])
+        metric = "door_access" if s.read == "door" else HISTORY_OF_READ.get(s.read)
+    if metric is None and s.plant is not None:
+        metric = "soil_moisture"
+    metric = metric or last.metric
+    if s.plant is not None and int(s.plant) > history_rules.MAX_PLANT:
+        return Intent("history", reason="plant_range")
+    plant = "all"
+    if metric == "soil_moisture":
+        plant = s.plant or (last.plant if last.metric == "soil_moisture" else "all")
+    statistic = s.statistic or last.statistic
+    if metric in EVENT_METRICS and statistic not in EVENT_STATISTICS:
+        statistic = "summary"  # "the average temperature yesterday" -> "and the alerts?": what happened yesterday
+    elif metric in SENSOR_METRICS and last.metric in EVENT_METRICS and not s.statistic and statistic == "count":
+        statistic = "summary"  # "how many alerts yesterday?" -> "and the humidity?": not a count of readings
+    compare = last.compare
+    if s.earlier and not s.period:  # "and the day before?": this period, and the one before it
+        if (s.day_before_yesterday and last.period != "yesterday") or (s.earlier_unit and last.period not in UNIT_FITS[s.earlier_unit]):
+            return Intent("history", reason="period")  # "the week before" after "yesterday": not a period JARVIS has
+        compare = "previous_period"
+    elif s.day_before_yesterday:
+        return Intent("history", reason="period")
+    values = {"metric": metric, "period": s.period or last.period, "statistic": statistic, "plant": plant, "compare": compare}
+    request = make_request(**values) or make_request(**{**values, "compare": "none"})
+    return Intent("ask_history", history=request) if request else None
+
+
+def _from_read(t: str, s: Slots, intent: Intent, last: str) -> Intent | None:
+    """A follow-up to a question about now: another part of the house now, or the same one in the past."""
+    if s.about_past:
+        if s.future:
+            return Intent("history", reason="future")
+        if s.other_period:
+            return Intent("history", reason="period")
+        metric, limit = s.metric, s.limit if not s.metric else None
+        if metric is None and limit is None:
+            about = s.read if s.read in HISTORY_OF_READ or s.read in LIMIT_OF_READ else last  # "in the bathroom": the last
+            metric, limit = HISTORY_OF_READ.get(about), LIMIT_OF_READ.get(about)
+        if limit:
+            return Intent("history", reason=limit)
+        if metric is None:
+            return None
+        if s.plant is not None and int(s.plant) > history_rules.MAX_PLANT:
+            return Intent("history", reason="plant_range")
+        plant = s.plant if metric == "soil_moisture" and s.plant is not None else "all"
+        statistic, compare = s.statistic or "summary", "none"
+        if metric in EVENT_METRICS and statistic not in EVENT_STATISTICS:
+            statistic = "summary"
+        if metric in SENSOR_METRICS and s.period and history_rules.COMPARATIVE.search(t):
+            # "how does that compare with yesterday?" after the reading now: that period against the reading now
+            compare, statistic = "now", statistic if statistic in COMPARE_NOW else "average"
+        request = make_request(metric=metric, period=s.period or "unspecified", statistic=statistic, plant=plant, compare=compare)
+        return Intent("ask_history", history=request) if request else None
+    if s.read:
+        return intent_for_read(s.read, t)
+    if s.now or (s.plant is not None and last == "plants"):
+        return intent_for_read(last, t)  # read again, now
+    if last in DEVICE_READS and PRONOUN.search(t) and intent.kind == "ambiguous":
+        return intent_for_read(last, t)  # "is it working?" after "is the fan on?"
+    return None
+
+
+def next_context(ctx: Context, reply: Reply, resolved: Intent | None) -> Context:
+    """What the conversation remembers after this reply. Only a successful answer becomes the new "last question"; a
+    question back is remembered until it is answered or replaced; anything else keeps the last answered question."""
+    if reply.intent == "ambiguous":
+        if reply.options == ("period",) and reply.history is not None and reply.history.period == "unspecified":
+            return Context(period_for=reply.history)
+        if reply.options == ("device",) or (reply.options and len(reply.options) == 2):
+            return Context(options=reply.options)
+        return EMPTY  # "fewer things at once"
+    if reply.ok and reply.intent == "ask_history" and reply.history is not None:
+        return Context(history=reply.history)
+    if reply.ok and reply.read is not None:
+        return Context(read=reply.read)
+    if reply.ok and reply.intent == "ask_multi":
+        return EMPTY  # two things: a short follow-up could mean either, so it is asked again in full
+    if ctx.period_for is not None and resolved is not None and resolved.kind == "history" and resolved.reason == "period":
+        return ctx  # "last week" to "which period?": the question back stays open
+    return Context(read=ctx.read, history=ctx.history)
+
+
+def _with_hint(reply: Reply) -> Reply:
+    if reply.intent == "ambiguous" and reply.options:
+        key = "period" if reply.options == ("period",) else "device" if reply.options == ("device",) else \
+            "options" if len(reply.options) == 2 else None
+        if key:
+            reply.text += answers.SHORT_ANSWER_HINT[key]
+    return reply
+
+
+async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None, memory: Memory | None = None) -> Reply:
+    """One question or command. With `memory` (Stage 2.3.7), a follow-up is understood with the conversation's last
+    question, and the conversation then remembers this one. Without it, every question is on its own, as before."""
+    if memory is None:
+        return await _run(hub, text, llm, interpret(text), time.monotonic())
+    started = time.monotonic()
+    turn, ctx = memory.begin()
     intent = interpret(text)
-    if (intent.kind == "unknown" or intent.weak) and llm is not None and getattr(llm, "uses_model", True):
+    resolved = follow_up(_strip_fillers(normalise(text)), intent, ctx, memory.renewed)
+    if resolved is not None and resolved.kind not in FROM_MEMORY:
+        resolved = Intent("context_missing", reason="unclear")  # cannot happen: memory never makes anything else
+    reply = await _run(hub, text, llm, resolved or intent, started)
+    reply.followup = resolved is not None and reply.ok
+    memory.keep(turn, next_context(ctx, reply, resolved))
+    return _with_hint(reply)
+
+
+async def _run(hub: Hub, text: str, llm: "Intelligence | Provider | None", intent: Intent, started: float) -> Reply:
+    # started: the shared deadline for all model work on this question starts there
+    if intent.kind == "context_missing":
+        return Reply(False, answers.CONTEXT_MISSING[intent.reason or "unclear"], "context_missing")
+    if intent.kind == "rejected" and intent.reason == "context_action":
+        return Reply(False, answers.context_action(intent.device, intent.on), "rejected")
+    model = llm is not None and getattr(llm, "uses_model", True)
+    if model and (intent.kind == "unknown" or intent.weak) and needs_memory(_strip_fillers(normalise(text))):
+        model = False  # "and yesterday?" on its own: a model could only guess what it is about, so the rules answer
+    if (intent.kind == "unknown" or intent.weak) and model:
         return await _ask_model(hub, text, llm, started, about_past=intent.kind == "history")
     if intent.kind == "history" and intent.weak:  # about the past, no model: what JARVIS can answer, never a guess
         return await _history_reply(hub, intent, started)
@@ -995,7 +1416,7 @@ async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None)
     kind = intent.kind
     answer = _answer(hub, intent)
     if answer is not None:
-        return Reply(True, answer, kind)
+        return Reply(True, answer, kind, read=read_name(intent))
     try:
         if kind == "empty":
             return Reply(False, "I did not hear anything.", kind)

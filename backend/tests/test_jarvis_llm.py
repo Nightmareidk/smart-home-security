@@ -379,13 +379,14 @@ def test_the_api_says_who_understood_the_question(client):
 def test_the_language_model_is_off_by_default_and_the_status_says_so(client):
     assert app.state.llm is None
     assert client.get("/api/jarvis/status").status_code == 401
-    assert client.get("/api/jarvis/status", headers=AUTH).json() == {"llm": {"enabled": False}}
+    # Stage 2.3.7: the status also says that this server keeps short conversations
+    assert client.get("/api/jarvis/status", headers=AUTH).json() == {"llm": {"enabled": False}, "memory": {"idle_minutes": 15}}
 
 
 def test_the_status_shows_the_model_without_any_secret(client):
     app.state.llm = FakeModel()
     status = client.get("/api/jarvis/status", headers=AUTH).json()
-    assert status == {"llm": {"enabled": True, "provider": "fake", "location": "local", "model": "fake", "state": "ready", "problem": None}}
+    assert status == {"llm": {"enabled": True, "provider": "fake", "location": "local", "model": "fake", "state": "ready", "problem": None}, "memory": {"idle_minutes": 15}}
 
 
 def test_other_requests_are_answered_while_the_model_is_thinking(loop):

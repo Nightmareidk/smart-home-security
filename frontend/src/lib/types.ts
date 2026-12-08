@@ -203,6 +203,10 @@ export interface JarvisReply {
   suggestions?: string[];
   /** Stage 2.3.6: what a question back asks for, when it is not two meanings: which period, or fewer things at once. */
   asks?: 'period' | 'narrow';
+  /** Stage 2.3.7: only when the app sent a conversation. Send this id with the next question of the same conversation. */
+  conversation?: string;
+  /** Stage 2.3.7: the question was understood with the conversation's last question ("and yesterday?"). */
+  followup?: boolean;
 }
 
 /** JARVIS's intelligence modes (Stage 2.3.4). */
@@ -256,4 +260,6 @@ export interface JarvisStatus {
       };
   /** Servers from Stage 2.3.4 with the models turned on. */
   mode?: JarvisModeInfo;
+  /** Stage 2.3.7: the server keeps short conversations (forgotten after this many minutes without a question). */
+  memory?: { idle_minutes: number };
 }

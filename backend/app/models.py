@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
+# Stage 2.3.7: a JARVIS conversation is "new", or an id that the server made (conversation.py, secrets.token_urlsafe(16)).
+CONVERSATION_ID_OR_NEW = r"^(?:new|[A-Za-z0-9_-]{22})$"
 ACTUATORS = ("light", "growlight", "pump", "fan", "humidifier", "heater", "buzzer")
 ActuatorName = Literal["light", "growlight", "pump", "fan", "humidifier", "heater", "buzzer"]
 
@@ -43,6 +45,8 @@ class SilenceCommand(Strict):
 
 class JarvisRequest(Strict):
     text: str = Field(min_length=1, max_length=200)
+    # Stage 2.3.7: "new", or the id the server sent back. Left out: no memory, as before (docs/JARVIS_MEMORY.md).
+    conversation: str | None = Field(default=None, pattern=CONVERSATION_ID_OR_NEW)
 
 
 class JarvisModeRequest(Strict):

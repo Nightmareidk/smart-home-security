@@ -18,7 +18,7 @@ from collections import deque
 import numpy as np
 
 from endpoint import Endpointer, rms
-from server import ask
+from server import Conversation, ask
 from speech import SAMPLE_RATE, Speaker, Transcriber, WakeWord, resample
 
 log = logging.getLogger("jarvis")
@@ -55,7 +55,7 @@ def record_command(stream, noise_level: float) -> np.ndarray:
     return np.concatenate(frames) if gate.speech_started else np.zeros(0, dtype=np.int16)
 
 
-def handle(args, transcriber, say, audio: np.ndarray) -> None:
+def handle(args, transcriber, say, audio: np.ndarray, conversation: Conversation | None = None) -> None:
     if len(audio) < SAMPLE_RATE * 0.3:
         say("Sorry, I did not hear anything.")
         return
@@ -64,7 +64,7 @@ def handle(args, transcriber, say, audio: np.ndarray) -> None:
     if not text:
         say("Sorry, I did not catch that.")
         return
-    reply = ask(args.server, args.token, text)
+    reply = ask(args.server, args.token, text, conversation)
     print(f"  Jarvis:   {reply}")
     say(reply)
 
@@ -112,8 +112,9 @@ def main():
         raise SystemExit("Set HOME_API_TOKEN (the house server token), or use --token.")
 
     transcriber = Transcriber(args.whisper)
+    conversation = Conversation()  # Stage 2.3.7: this program's own conversation, separate from the app's
     if args.file:
-        handle(args, transcriber, say, load_wav(args.file))
+        handle(args, transcriber, say, load_wav(args.file), conversation)
         return
 
     import sounddevice as sd
@@ -141,7 +142,7 @@ def main():
                     input("\nPress Enter, then speak... ")
                 noise = float(np.percentile(recent, 20)) if recent else 150.0
                 audio = record_command(stream, noise)
-                handle(args, transcriber, say, audio)
+                handle(args, transcriber, say, audio, conversation)
                 if wake:
                     wake.reset()
                 stream.read(stream.read_available)  # throw away what the microphone heard while Jarvis was talking

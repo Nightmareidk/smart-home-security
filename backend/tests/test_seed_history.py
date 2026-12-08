@@ -19,8 +19,11 @@ SCRIPT = BACKEND / "tools" / "seed_history.py"
 
 
 def run(*args, cwd=None):
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True, env=env, cwd=cwd, timeout=60)
+    # Stage 2.3.7: the output's encoding is fixed on both sides. In some full runs the script's output arrived as UTF-8
+    # while it was read as Windows-1252, so "22°C" became "22Â°C" (the cause was not found; the script's output is right).
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True, encoding="utf-8", env=env,
+                          cwd=cwd, timeout=60)
 
 
 def refused(result, reason):

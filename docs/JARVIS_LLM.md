@@ -18,6 +18,12 @@ alerts and door access events) and about **two things at once**. A model can cho
 two read options; the server still reads the database, calculates and writes every word. Everything about it is in
 **`docs/JARVIS_HISTORY.md`**; this file has the parts that changed for the models.
 
+Since Stage 2.3.7 JARVIS follows a **conversation** ("and yesterday?", "what about the highest?", "the soil"). Follow-ups
+are worked out by the rules from checked values the server keeps for 15 minutes, **before** any model, so they never use
+the model budget or the cloud quota, and **nothing remembered is ever sent to a model**: a question that reaches a model
+is sent exactly as without memory. "And yesterday?" alone, with nothing remembered, is not sent to a model either (it
+could only guess). See **`docs/JARVIS_MEMORY.md`**. The prompts did not change.
+
 ## The four intelligence modes
 
 | Mode | What an unknown question, or a weak rule match, gets | Never |
@@ -278,7 +284,7 @@ reaches Groq, with exactly:
 
 **Never sent:** sensor readings (temperature, humidity, soil, flame, gas), the door lock, security, alerts, camera
 pictures, faces, people, the database, **saved history, query results, door access and alert history** (Stage 2.3.6),
-earlier questions or answers, the server's API token, MQTT logins or any other setting. The house is read **after** the model has chosen, on the laptop. Tests check the request's body and headers,
+earlier questions or answers, **anything a conversation remembers** (Stage 2.3.7), the server's API token, MQTT logins or any other setting. The house is read **after** the model has chosen, on the laptop. Tests check the request's body and headers,
 also for a fallback.
 
 The permission is checked again **right before every cloud request**, including a fallback, so a question that started

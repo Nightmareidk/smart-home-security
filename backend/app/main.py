@@ -14,6 +14,7 @@ from .config import Settings
 from .db import Database
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
 from . import analytics, jarvis
+from .conversation import IDLE_SECONDS, Conversations
 from .alarm import silence_problems
 from .intelligence import MODE_KEY, Intelligence, ModeNotSaved, ModeRefused, make_intelligence, mode_info
 from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisModeRequest, JarvisRequest, LabResult, SilenceCommand
@@ -59,6 +60,7 @@ async def lifespan(app: FastAPI):
     if llm:
         llm.start_loading()
     app.state.hub, app.state.bridge, app.state.llm = hub, bridge, llm
+    app.state.conversations = Conversations()  # JARVIS's short memory: in memory only (docs/JARVIS_MEMORY.md)
     try:
         yield
     finally:
@@ -220,8 +222,15 @@ async def armed(cmd: ArmedCommand, hub: HubDep):
 # house and the app meanwhile.
 @app.post("/api/jarvis", dependencies=[Auth])
 async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
-    reply = await jarvis.run(hub, req.text, request.app.state.llm)
+    # Stage 2.3.7: an app that sends "conversation" ("new", or the id it got back) gets follow-ups. Without it, every
+    # question is on its own, exactly as before (older apps, scripts).
+    memory = _conversations(request).open(req.conversation) if req.conversation is not None else None
+    reply = await jarvis.run(hub, req.text, request.app.state.llm, memory)
     answer = {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
+    if memory is not None:
+        answer["conversation"] = memory.id  # send this with the next question of the same conversation
+        if reply.followup:
+            answer["followup"] = True  # understood with the conversation's last question
     if reply.fallback:  # only when automatic mode used the cloud because the local AI could not answer
         answer["fallback"] = {"from": "local", "reason": reply.fallback}
     if reply.suggestions:  # only when JARVIS asks what was meant: whole read-only questions, written by JARVIS
@@ -229,6 +238,16 @@ async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
     if reply.intent == "ambiguous" and reply.options in (("period",), ("narrow",)):
         answer["asks"] = reply.options[0]  # Stage 2.3.6: which period, or fewer things at once (older apps ignore it)
     return answer
+
+
+def _conversations(request: Request) -> Conversations:
+    if getattr(request.app.state, "conversations", None) is None:
+        request.app.state.conversations = Conversations()
+    return request.app.state.conversations
+
+
+# Stage 2.3.7: this server keeps short conversations (an app only sends "conversation" when it sees this).
+MEMORY_INFO = {"idle_minutes": IDLE_SECONDS // 60}
 
 
 @app.get("/api/jarvis/status", dependencies=[Auth])
@@ -240,8 +259,8 @@ async def jarvis_status(request: Request):
     llm = request.app.state.llm
     if isinstance(llm, Intelligence):
         status = llm.status()
-        return {"llm": {"enabled": True, **status} if status else {"enabled": False}, "mode": llm.info()}
-    return {"llm": {"enabled": True, **llm.status()} if llm else {"enabled": False}}
+        return {"llm": {"enabled": True, **status} if status else {"enabled": False}, "mode": llm.info(), "memory": MEMORY_INFO}
+    return {"llm": {"enabled": True, **llm.status()} if llm else {"enabled": False}, "memory": MEMORY_INFO}
 
 
 def _mode_info(request: Request, hub: Hub) -> dict:

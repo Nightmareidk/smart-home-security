@@ -400,7 +400,8 @@ from saved history, never with the reading now".
 - **The rules were written by the author of the held-out set.** Other people's phrasing will be understood less often.
   When the rules do not understand, the 1.7B model is weak at history (58.7% on its own; two reads 1/17) and can invent a
   period (now caught and turned into a question back).
-- **"Did the sensors report in the last minute?"** is read as a question about a period of connection history.
+- ~~"Did the sensors report in the last minute?" is read as a question about a period~~: fixed in Stage 2.3.7 (it is
+  about how new the data is; the answer gives each sensor's real report time).
 - **Supported periods only** (above). No "last night", "this week", weekdays, dates, times of day, "N hours ago".
 - Pressure, gas and flame levels, the door lock, device states, security changes and presence are **not saved**, so their
   past cannot be answered. Fire alerts are saved (they include gas and flame dangers).
@@ -412,7 +413,8 @@ from saved history, never with the reading now".
 - A model asks for one history request; two histories in one sentence are only understood by the rules.
 - The cloud prompt is about 2,765 tokens: about 2 cloud questions a minute on Groq's free tier.
 - The time zone is one server setting; the Analytics screen uses the phone's own zone.
-- No memory: a question back asks the user to ask again in full (Stage 2.3.7).
+- ~~No memory: a question back asks the user to ask again in full~~: since Stage 2.3.7 a short answer ("yesterday",
+  "the soil") is enough when the app keeps a conversation (`docs/JARVIS_MEMORY.md`).
 - The pre-existing test-order dependency remains: `test_api.py::test_mold_alert_reaches_the_alert_list_and_jarvis` fails
   when run after `test_jarvis.py` in one custom selection (it passes alone, in its own file, and in the full suite). The
   Starlette/httpx deprecation warning also remains.

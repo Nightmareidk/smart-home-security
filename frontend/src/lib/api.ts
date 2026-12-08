@@ -91,7 +91,10 @@ export function createApi(baseUrl: string, token: string) {
     silenceAlarm: () => post<{ result: 'sent'; message: string }>('/api/alarm/silence', { confirm: true }),
     setDoor: (action: 'lock' | 'unlock') => post('/api/door', { action, source: 'app' }),
     setArmed: (armed: boolean) => post('/api/armed', { armed }),
-    jarvis: (text: string) => post<JarvisReply>('/api/jarvis', { text }),
+    /** conversation (Stage 2.3.7): "new" or the id the server sent back. Only for a server whose status has `memory`:
+     * an older server refuses a field it does not know. */
+    jarvis: (text: string, conversation?: string) =>
+      post<JarvisReply>('/api/jarvis', conversation === undefined ? { text } : { text, conversation }),
     jarvisStatus: () => request<JarvisStatus>('/api/jarvis/status'),
     /** A server older than Stage 2.3.4 answers 404. */
     jarvisMode: () => request<JarvisModeInfo>('/api/jarvis/mode'),

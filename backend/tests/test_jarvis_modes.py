@@ -306,7 +306,7 @@ def test_with_the_models_off_only_the_rules_can_be_chosen(client):
         assert (r.status_code, r.json()["reason"]) == (403, "llm_disabled")
     r = client.put("/api/jarvis/mode", headers=AUTH, json={"mode": "rules"})
     assert r.status_code == 200 and r.json()["stored"] == "rules"
-    assert client.get("/api/jarvis/status", headers=AUTH).json() == {"llm": {"enabled": False}}  # as before the modes
+    assert client.get("/api/jarvis/status", headers=AUTH).json() == {"llm": {"enabled": False}, "memory": {"idle_minutes": 15}}  # as before the modes (+ Stage 2.3.7 memory)
 
 
 def test_mode_changes_are_limited(client):

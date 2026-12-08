@@ -1,5 +1,7 @@
 # Manual checks: Stages 2.3.4, 2.3.5 and 2.3.6 together
 
+> Superseded by `MANUAL_CHECKS_2.3.7.md`: the same checks, plus Stage 2.3.7 (section M).
+
 These are the checks that automated tests cannot replace: the real app on a phone-sized window, the real models, and your
 own judgement of the words. Each line has what to do and what you should see. Tick them as you go.
 
