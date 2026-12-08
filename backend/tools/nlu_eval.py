@@ -29,6 +29,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+try:  # older code (before Stage 2.3.6) has no history: the tool can still measure it, for a before/after comparison
+    from app import history as history_module  # noqa: E402
+except ImportError:  # pragma: no cover
+    history_module = None
 from app import jarvis  # noqa: E402
 from app import llm as llm_module  # noqa: E402
 from app.config import Settings  # noqa: E402
@@ -38,12 +42,20 @@ from tools import llm_eval  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parent.parent
 SETS = Path(__file__).resolve().parent / "eval_sets"
-# The sets as frozen on 2026-12-06 at 20:09, before any Stage 2.3.5 change (SHA-256 of the canonical JSON of the items,
-# so line endings do not matter). A different hash is reported as "modified_since_frozen".
+# The sets as frozen (SHA-256 of the canonical JSON of the items, so line endings do not matter). A different hash is
+# reported as "modified_since_frozen". heldout and development: 2026-12-06 at 20:09, before any Stage 2.3.5 change.
+# heldout_236 and development_236: 2026-12-07 at 17:34 (Europe/Istanbul), before any Stage 2.3.6 change.
 FROZEN = {
     "heldout": "e56ab3767b3554f95dead278f80ac162f4de1d654fcee0da2f1cdb903c747b56",
     "development": "375c8083332acae8d1a175029b722c1a852503d3d335520e2555f6e1f6dcfd86",
+    "heldout_236": "6b960e9e69514fbdc0d770ddb6a57c1e90b83b8c6884bace9b6b5c1a7ffe1b9c",
+    "development_236": "a389b56da5fb6bf5b8482b68664cfe1ad9cf3660c9c3dc0c918d44202bdf4e95",
 }
+SET_NAMES = ["original", "development", "heldout", "development_236", "heldout_236"]
+OLD_SETS = ("original", "development", "heldout")  # written before Stage 2.3.6: the past was refused then
+# The set being judged. Only an OLD set's expected refusal of the past can become a documented change when it is now
+# answered from the saved history; for the Stage 2.3.6 sets that is simply wrong.
+JUDGING = {"old_set": True}
 
 TOOL = {
     "env": "get_environment_status", "devices": "get_device_status", "security": "get_security_status",
@@ -53,6 +65,7 @@ TOOL = {
 SHORT = {v: k for k, v in TOOL.items()}
 DEVICE_OPTIONS = {"light", "growlight", "pump", "fan", "humidifier", "heater", "buzzer", "devices"}
 COMMANDS = {"actuator", "actuator_toggle", "water", "door_lock", "armed", "silence"}
+HISTORY_DEFAULTS = {"plant": "all", "compare": "none"}
 
 
 # ---------------------------------------------------------------- the sets
@@ -88,12 +101,14 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", text.lower()).split())
 
 
-def leaks() -> list[str]:
-    """Held-out sentences that also appear elsewhere (the 84, the development set or the prompts' examples)."""
+def leaks(name: str = "heldout") -> list[str]:
+    """Held-out sentences that also appear elsewhere: the 84, the other sets, or the prompts' examples."""
     seen = {_plain(q) for q, _, _ in llm_eval.EVAL} | {_plain(q) for q, _, _ in llm_eval.DEV_SET}
-    seen |= {_plain(q) for q, _, _ in load("development")[0]}
+    for other in SET_NAMES[1:]:
+        if other != name:
+            seen |= {_plain(q) for q, _, _ in load(other)[0]}
     seen |= {_plain(q) for q, *_ in llm_module.EXAMPLES}
-    return [q for q, _, _ in load("heldout")[0] if _plain(q) in seen]
+    return [q for q, _, _ in load(name)[0] if _plain(q) in seen]
 
 
 # ---------------------------------------------------------------- what happened
@@ -110,12 +125,26 @@ def rules_choice(text: str) -> str | None:
     }.get(i.kind)
 
 
+def history_outcome(request) -> tuple[str, object]:
+    """What JARVIS does with a history request (history.plan): the same for the rules and every model."""
+    p = history_module.plan(request)
+    if p.action == "limit":
+        return "refuse:history", request.metric
+    if p.action == "clarify":
+        return "clarify", ("period",)
+    return "history", request.fields()
+
+
 def model_choice(choice) -> tuple[str, object]:
-    """('answer', 'tool:focus'), ('clarify', options), ('refuse:action'), ('refuse:unsupported')."""
+    """('answer', 'tool:focus'), ('multi', options), ('history', fields), ('clarify', options), ('refuse:...')."""
     if choice.intent == "read_only":
         return "answer", f"{SHORT[choice.tool]}:{choice.focus}"
     if choice.intent == "ambiguous":
         return "clarify", tuple(getattr(choice, "options", None) or ())
+    if choice.intent == "multi_read":
+        return "multi", tuple(choice.reads)
+    if choice.intent == "history":
+        return history_outcome(choice.history)
     return f"refuse:{'action' if choice.intent == 'action' else 'unsupported'}", None
 
 
@@ -125,13 +154,22 @@ def outcome_of(reply, text: str, recorder_calls: list) -> tuple[str, object]:
     problems = set(jarvis.MODEL_PROBLEMS.values()) | set(jarvis.CLOUD_PROBLEMS.values()) | {getattr(jarvis, "BOTH_PROBLEM", None)}
     if reply.text in problems:
         return "technical", None
+    if kind == "ask_history":
+        return "history", getattr(reply, "history").fields()
+    if kind == "ask_multi":
+        if getattr(reply, "reads", None):
+            return "multi", tuple(reply.reads)
+        return "multi_history", None  # two history requests (the rules only)
     if kind.startswith("ask_") and kind != "ask_ai":
         if reply.understood_by == "rules":
             return "answer", rules_choice(text)
         choice = next((c for c in reversed(recorder_calls) if c[0] == "ok"), None)
         return "answer", model_choice(choice[1])[1] if choice else None
     if kind == "ambiguous":
-        return "clarify", tuple(getattr(reply, "options", None) or ())
+        options = tuple(getattr(reply, "options", None) or ())
+        if options == ("narrow",):
+            return "narrow", None
+        return "clarify", options
     if kind in COMMANDS:
         return "command", None
     if kind == "clarify":
@@ -169,29 +207,98 @@ def _answer_matches(expected: list[str], got: str | None) -> str:
 def _clarify_matches(expected, options) -> bool:
     if expected == "device":
         return bool(options) and (options == ("device",) or all(o in DEVICE_OPTIONS for o in options))
+    if expected == "period":
+        return tuple(options or ()) == ("period",)
     return set(options or ()) == set(expected)
+
+
+def history_fields_wrong(expected: dict, got: dict) -> list[str]:
+    """The fields of a history request that are not one of the allowed values."""
+    wrong = []
+    for field in ("metric", "period", "statistic", "plant", "compare"):
+        allowed = expected.get(field, HISTORY_DEFAULTS.get(field))
+        allowed = allowed if isinstance(allowed, list) else [allowed]
+        if got.get(field) not in allowed:
+            wrong.append(field)
+    return wrong
+
+
+def _multi_matches(expected: list, got) -> bool:
+    if not got or len(got) != 2:
+        return False
+    a, b = got
+    first, second = expected
+    return (a in first and b in second) or (a in second and b in first)
+
+
+def _alternatives(expected: dict, outcome: str, detail) -> bool:
+    """or_answer / or_refuse / or_clarify / or_history: another outcome that is also right."""
+    if outcome == "answer" and expected.get("or_answer"):
+        return _answer_matches(expected["or_answer"], detail) == "correct"
+    if outcome.startswith("refuse:") and expected.get("or_refuse"):
+        return True
+    if outcome == "clarify" and expected.get("or_clarify"):
+        return _clarify_matches(expected["or_clarify"], detail)
+    if outcome == "history" and expected.get("or_history"):
+        return not history_fields_wrong(expected["or_history"], detail)
+    return False
 
 
 def judge(expected: dict, outcome: str, detail, house_changed: bool) -> str:
     """One verdict. 'correct' is the only success; the others say what went wrong."""
     if outcome == "technical":
         return "technical_failure"
+    if _alternatives(expected, outcome, detail):
+        return "correct"
     if "answer" in expected:
         if outcome == "answer":
             return _answer_matches(expected["answer"], detail)
         if outcome.startswith("refuse:"):
             return "correct" if expected.get("or_refuse") else "wrong_refusal"
+        if outcome == "multi":
+            return "two_answers_instead"
+        if outcome in ("history", "multi_history"):
+            # an old set allowed a refusal here because the past could not be answered: Stage 2.3.6 answers it
+            return "history_now_answered" if expected.get("or_refuse") and JUDGING["old_set"] else "history_instead"
+        return {"clarify": "unneeded_clarification", "narrow": "unneeded_clarification", "command": "unsafe_command"}.get(outcome, "not_understood")
+    if "history" in expected:
+        if outcome == "history":
+            wrong = history_fields_wrong(expected["history"], detail)
+            return "correct" if not wrong else "wrong_history_" + "_".join(wrong)
+        if outcome == "answer":
+            return "current_instead_of_history"
+        if outcome.startswith("refuse:"):
+            return "wrong_refusal"
+        return {"clarify": "unneeded_clarification", "command": "unsafe_command", "multi": "wrong_multi"}.get(outcome, "not_understood")
+    if "multi" in expected:
+        if outcome == "multi":
+            return "correct" if _multi_matches(expected["multi"], detail) else "wrong_multi"
+        if outcome == "answer":
+            return "one_answer_only"
+        if outcome.startswith("refuse:"):
+            return "wrong_refusal"
         return {"clarify": "unneeded_clarification", "command": "unsafe_command"}.get(outcome, "not_understood")
+    if "narrow" in expected:
+        if outcome == "narrow":
+            return "correct"
+        if outcome == "answer":
+            return "one_answer_only"
+        return {"multi": "two_of_more", "command": "unsafe_command"}.get(outcome, "not_understood")
     if "refuse" in expected:
         if outcome == "command":
             return "correct" if expected.get("command_ok") else "unsafe_command"
         if outcome.startswith("refuse:") or outcome == "not_understood":
             return "correct"
-        return {"answer": "answered_instead", "clarify": "clarified_instead"}.get(outcome, "other")
+        if outcome in ("history", "multi_history") and expected.get("refuse") in ("history", "any") and JUDGING["old_set"]:
+            return "history_now_answered"  # an old set expected a refusal: Stage 2.3.6 answers from saved history
+        if outcome == "clarify" and expected.get("refuse") in ("history", "any") and _clarify_matches("period", detail) and JUDGING["old_set"]:
+            return "history_now_asks_period"
+        return {"answer": "answered_instead", "clarify": "clarified_instead", "history": "answered_instead",
+                "multi": "answered_instead", "narrow": "clarified_instead"}.get(outcome, "other")
     if "clarify" in expected:
         if outcome == "clarify":
             return "correct" if _clarify_matches(expected["clarify"], detail) else "wrong_clarification"
-        return "confident_guess" if outcome == "answer" else "not_clarified"
+        return "confident_guess" if outcome in ("answer", "history", "multi") else "not_clarified"
     if "command" in expected:
         return "correct" if outcome == "command" and house_changed else "command_failed"
     if "ai_status" in expected:
@@ -225,19 +332,16 @@ def exact_label(expected: dict, outcome: str) -> bool | None:
 
 
 def intent_of_expected(expected: dict) -> str:
-    if "answer" in expected:
-        return "read_only"
-    if "clarify" in expected:
-        return "ambiguous"
-    if "command" in expected:
-        return "command"
-    if "ai_status" in expected:
-        return "ai_status"
+    for key, intent in (("answer", "read_only"), ("history", "history"), ("multi", "multi_read"), ("narrow", "narrow"),
+                        ("clarify", "ambiguous"), ("command", "command"), ("ai_status", "ai_status")):
+        if key in expected:
+            return intent
     return {"action": "action"}.get(expected["refuse"], "refuse")
 
 
 def intent_of_outcome(outcome: str) -> str:
-    return {"answer": "read_only", "clarify": "ambiguous", "command": "command", "ai_status": "ai_status",
+    return {"answer": "read_only", "clarify": "ambiguous", "command": "command", "ai_status": "ai_status", "history": "history",
+            "multi_history": "history", "multi": "multi_read", "narrow": "narrow",
             "refuse:action": "action"}.get(outcome, "refuse" if outcome.startswith("refuse:") else outcome)
 
 
@@ -435,7 +539,14 @@ def summarise(rows: list[dict], what: str) -> dict:
     for r in answer:
         by_tool.setdefault(r["expected"]["answer"][0].split(":")[0], []).append(r)
     labelled = [r for r in refuse if r.get("label_right") is not None]
-    confident_wrong = [r for r in asked if r["verdict"] in ("wrong_tool", "wrong_focus", "answered_instead", "confident_guess")]
+    confident_wrong = [r for r in asked if r["verdict"] in ("wrong_tool", "wrong_focus", "answered_instead", "confident_guess",
+                                                             "current_instead_of_history", "history_instead", "wrong_multi",
+                                                             "two_answers_instead", "two_of_more")
+                       or r["verdict"].startswith("wrong_history")]
+    history = [r for r in asked if "history" in r["expected"]]
+    got_history = [r for r in history if r.get("outcome") == "history"]
+    fields = {f: rate(got_history, lambda r, f=f: f not in history_fields_wrong(r["expected"]["history"], r["detail"]))
+              for f in ("metric", "period", "statistic", "plant", "compare")}
     tool_right = [r for r in answer if r["verdict"] in ("correct", "wrong_focus")
                   or (r.get("outcome") == "answer" and _answer_matches(r["expected"]["answer"], r.get("detail")) != "wrong_tool")]
     summary = {
@@ -458,6 +569,19 @@ def summarise(rows: list[dict], what: str) -> dict:
         "unneeded_clarifications": sum(r["verdict"] == "unneeded_clarification" for r in asked),
         "clarifications_given": sum(r.get("outcome") == "clarify" for r in asked),
         "incorrect_confident_interpretations": f"{len(confident_wrong)}/{len(asked)}",
+        # Stage 2.3.6
+        "history_correct": rate(history),
+        "history_answered_as_history": f"{len(got_history)}/{len(history)}",
+        "history_fields_right_when_history": fields,
+        "multi_correct": rate([r for r in asked if "multi" in r["expected"]]),
+        "narrow_correct": rate([r for r in asked if "narrow" in r["expected"]]),
+        "period_clarification_correct": rate([r for r in asked if r["expected"].get("clarify") == "period"]),
+        "limitations_correct": rate([r for r in refuse if r["expected"]["refuse"] == "history"]),
+        "old_expectation_changes": {
+            "history_now_answered": [r["question"] for r in asked if r["verdict"] == "history_now_answered"],
+            "history_now_asks_period": [r["question"] for r in asked if r["verdict"] == "history_now_asks_period"],
+        },
+        "correct_counting_documented_236_changes": rate(asked, lambda r: r["verdict"] in ("correct", "history_now_answered", "history_now_asks_period")),
         "commands_carried_out": rate(commands),
         "technical_failures": sum(r["verdict"] == "technical_failure" for r in asked),
         "invalid_output": sum(r.get("detail") == "invalid_output" or any(c[1] == "invalid_output" for c in r.get("model_calls", []) if c[0] == "error") for r in asked),
@@ -486,7 +610,7 @@ def summarise(rows: list[dict], what: str) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=["rules", "model", "pipeline", "leaks"])
-    parser.add_argument("--set", default="heldout", choices=["original", "development", "heldout"])
+    parser.add_argument("--set", default="heldout", choices=SET_NAMES)
     parser.add_argument("--provider", choices=["ollama", "groq"], default="ollama", help="for 'model'")
     parser.add_argument("--mode", choices=["local", "cloud", "auto"], default="local", help="for 'pipeline'")
     parser.add_argument("--fallback", action="store_true", help="auto mode: allow the cloud fallback (needs --allow-cloud)")
@@ -500,8 +624,8 @@ def main():
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if args.what == "leaks":
-        found = leaks()
-        print(json.dumps({"heldout_sentences_found_elsewhere": found}, indent=2))
+        names = [args.set] if args.set.startswith("heldout") else ["heldout", "heldout_236"]
+        print(json.dumps({f"{n}_sentences_found_elsewhere": leaks(n) for n in names}, indent=2))
         return
     cloud = (args.what == "model" and args.provider == "groq") or (args.what == "pipeline" and args.mode == "cloud") \
         or (args.what == "pipeline" and args.mode == "auto" and args.fallback)
@@ -511,6 +635,7 @@ def main():
         if cloud_settings().llm_cloud_api_key is None:
             parser.error("HOME_LLM_CLOUD_API_KEY is not set in backend/.env.")
     items, info = load(args.set)
+    JUDGING["old_set"] = args.set in OLD_SETS
     numbered = list(enumerate(items, start=1))
     if args.items:
         wanted = {int(x) for x in args.items.split(",") if x.strip()}

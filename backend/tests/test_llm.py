@@ -140,8 +140,15 @@ def test_the_output_schema_only_allows_known_tools_and_their_own_focus():
     read = {b["properties"]["tool"]["enum"][0]: b["properties"]["focus"]["enum"] for b in branches if "tool" in b["properties"]}
     assert read == {tool: list(focus) for tool, focus in llm.TOOL_FOCUS.items()}
     assert all(b["additionalProperties"] is False for b in branches)
-    # Stage 2.3.5 added one branch: a clarification with exactly two of the fixed options, and nothing else.
-    [other, clarify] = [b for b in branches if "tool" not in b["properties"]]
+    # Stage 2.3.5 added one branch: a clarification with exactly two of the fixed options, and nothing else. Stage 2.3.6
+    # added two: two reads of the same options, and a history request of fixed values only.
+    [other, clarify, multi, history] = [b for b in branches if "tool" not in b["properties"]]
+    assert multi["properties"]["intent"]["enum"] == ["multi_read"] and multi["required"] == ["intent", "first", "second"]
+    assert multi["properties"]["first"]["enum"] == multi["properties"]["second"]["enum"] == list(llm.CLARIFY_OPTIONS)
+    assert history["properties"]["intent"]["enum"] == ["history"] and history["additionalProperties"] is False
+    assert history["required"] == ["intent", *llm.HISTORY_FIELDS] == list(history["properties"])
+    for field, values in llm.HISTORY_FIELDS.items():
+        assert history["properties"][field] == {"type": "string", "enum": list(values)}
     assert other["properties"]["intent"]["enum"] == ["action", "unsupported"]
     assert clarify["properties"]["intent"]["enum"] == ["ambiguous"]
     assert clarify["required"] == ["intent", "first", "second"] == list(clarify["properties"])

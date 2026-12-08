@@ -128,3 +128,33 @@ def test_it_can_leave_gaps_that_show_in_every_range(tmp_path):
                 assert max(steps) > body["bucket_seconds"], (range_name, series["metric"])
     finally:
         db._conn.close()
+
+
+# ---- Stage 2.3.6: a history with known answers --------------------------------------------------------------------
+
+
+def _a_zone_where_it_is_daytime() -> str:
+    """A fixed-offset zone where it is between 08:00 and 20:00 now, so --known can always be tried."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    for offset in range(-12, 15):
+        name = f"Etc/GMT{'+' if offset <= 0 else '-'}{abs(offset)}" if offset else "Etc/GMT"
+        if 8 <= datetime.now(ZoneInfo(name)).hour < 20:
+            return name
+    raise AssertionError("no zone")
+
+
+def test_known_history_is_made_with_its_answers_printed(tmp_path):
+    target = tmp_path / "demo-known.db"
+    result = run("--db", target, "--known", "--timezone", _a_zone_where_it_is_daytime())
+    assert result.returncode == 0, result.stderr
+    assert "What was the average temperature yesterday?" in result.stdout and "22°C, from 288 readings" in result.stdout
+    assert "WITHOUT the simulator" in result.stdout
+    assert query(target, "SELECT COUNT(*) FROM alerts") == [(5,)] and query(target, "SELECT COUNT(*) FROM access_log") == [(5,)]
+    assert query(target, "SELECT value FROM settings WHERE key = 'demo_data'")[0][0].startswith("FAKE data")
+
+
+def test_known_history_refuses_an_unknown_zone(tmp_path):
+    refused(run("--db", tmp_path / "demo.db", "--known", "--timezone", "Mars/Base"), "unknown time zone")
+    assert not (tmp_path / "demo.db").exists()

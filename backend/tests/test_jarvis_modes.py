@@ -152,7 +152,7 @@ def test_an_exact_command_still_works_in_every_mode(loop, mode):
 def test_rules_mode_answers_like_jarvis_without_a_model(loop):
     house = House(loop).with_everything()
     lo, cl = local(), cloud()
-    for text in ("how toasty is it in there", "zzq qqz", "crank up the fan", "what is the mqtt password"):
+    for text in ("how balmy is it in there", "zzq qqz", "crank up the fan", "what is the mqtt password"):
         reply = ask(house, text, brain("rules", lo=lo, cl=cl))
         assert reply == House(loop).with_everything().say(text)  # exactly as with no model at all
     assert lo.questions == [] and cl.questions == []
@@ -194,21 +194,21 @@ def test_jarvis_never_unlocks_or_disarms_in_any_mode(loop, mode):
 
 def test_a_fallback_answer_is_labelled_as_the_clouds_and_says_why(loop):
     house = House(loop).with_everything()
-    reply = ask(house, "how toasty is it in there", brain("auto", lo=local(state="starting")))
+    reply = ask(house, "how balmy is it in there", brain("auto", lo=local(state="starting")))
     assert (reply.ok, reply.understood_by, reply.fallback) == (True, "cloud_model", "starting")
     assert reply.text == jarvis._answer(house.hub, Intent("ask_env", reason="temperature"))
 
 
 def test_when_both_models_cannot_answer_jarvis_says_so_and_guesses_nothing(loop):
     house = House(loop).with_everything()
-    reply = ask(house, "how toasty is it in there", brain("auto", lo=local(error="unreachable"), cl=cloud(error="rate_limited")))
+    reply = ask(house, "how balmy is it in there", brain("auto", lo=local(error="unreachable"), cl=cloud(error="rate_limited")))
     assert (reply.ok, reply.text, reply.understood_by) == (False, jarvis.BOTH_PROBLEM, "rules")
     assert "°C" not in reply.text
 
 
 def test_a_local_problem_without_fallback_permission_is_explained_as_before(loop):
     house = House(loop).with_everything()
-    reply = ask(house, "how toasty is it in there", brain("auto", lo=local(state="starting"), llm_auto_cloud_fallback_allowed=False))
+    reply = ask(house, "how balmy is it in there", brain("auto", lo=local(state="starting"), llm_auto_cloud_fallback_allowed=False))
     assert reply.text == jarvis.MODEL_PROBLEMS["starting"] and reply.fallback is None
 
 
@@ -219,7 +219,7 @@ def test_a_fire_alarm_is_raised_while_automatic_mode_waits_for_its_models(loop):
     model = brain("auto", lo=lo, cl=cloud())
 
     async def scenario():
-        question = asyncio.ensure_future(jarvis.run(house.hub, "how toasty is it in there", model))
+        question = asyncio.ensure_future(jarvis.run(house.hub, "how balmy is it in there", model))
         await until(lambda: lo.questions)
         await house.hub.handle_message("home/sensor/fire", json.dumps({"flame": True, "gas_level": 95}).encode())
         raised = [a for a in house.db.alerts(10, only_open=True) if a["type"] == "fire" and a["severity"] == "critical"]
@@ -349,7 +349,7 @@ def test_changes_at_the_same_time_leave_one_mode_in_memory_and_in_the_database(l
 
 def test_the_answer_says_who_understood_it_and_when_there_was_a_fallback(client):
     use(client, "auto", lo=local(state="starting"))
-    r = client.post("/api/jarvis", headers=AUTH, json={"text": "how toasty is it in there"}).json()
+    r = client.post("/api/jarvis", headers=AUTH, json={"text": "how balmy is it in there"}).json()
     assert (r["understood_by"], r["fallback"]) == ("cloud_model", {"from": "local", "reason": "starting"})
     r = client.post("/api/jarvis", headers=AUTH, json={"text": "is the light on"}).json()
     assert set(r) == {"ok", "reply", "intent", "understood_by"} and r["understood_by"] == "rules"  # as before the modes
@@ -375,7 +375,7 @@ def test_no_secret_in_any_mode_answer(client):
     texts = [client.get("/api/jarvis/mode", headers=AUTH).text, client.get("/api/jarvis/status", headers=AUTH).text,
              client.put("/api/jarvis/mode", headers=AUTH, json={"mode": "cloud"}).text,
              client.put("/api/jarvis/mode", headers=AUTH, json={"mode": "auto"}).text,
-             client.post("/api/jarvis", headers=AUTH, json={"text": "is it chilly in there"}).text]
+             client.post("/api/jarvis", headers=AUTH, json={"text": "is it balmy in there"}).text]  # 2.3.6: "chilly" is a rule word now
     for text in texts:
         for secret in (KEY, "the-mqtt-password-5678", "test-token", "house_tool_choice"):
             assert secret not in text
@@ -399,9 +399,9 @@ def test_the_saved_mode_is_used_after_the_server_restarts(monkeypatch, tmp_path)
         assert c.put("/api/jarvis/mode", headers=AUTH, json={"mode": "auto"}).status_code == 200
     with TestClient(app) as c:
         assert c.get("/api/jarvis/mode", headers=AUTH).json()["selected"] == "auto"
-        reply = c.post("/api/jarvis", headers=AUTH, json={"text": "how toasty is it in there"}).json()
+        reply = c.post("/api/jarvis", headers=AUTH, json={"text": "how balmy is it in there"}).json()
     app.state.llm = None
-    assert reply["understood_by"] == "local_model" and made[1].local.questions == ["how toasty is it in there"]
+    assert reply["understood_by"] == "local_model" and made[1].local.questions == ["how balmy is it in there"]
     assert all(m.local.closed and m.cloud.closed for m in made)  # closed at shutdown
 
 
@@ -415,7 +415,7 @@ def test_a_mode_change_during_a_question_keeps_its_label_and_new_questions_use_t
             app.state.llm = i
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=AUTH) as api:
-                first = asyncio.create_task(api.post("/api/jarvis", json={"text": "how toasty is it in there"}))
+                first = asyncio.create_task(api.post("/api/jarvis", json={"text": "how balmy is it in there"}))
                 await until(lambda: lo.questions)
                 changed = await asyncio.wait_for(api.put("/api/jarvis/mode", json={"mode": "cloud"}), 2)
                 second = await asyncio.wait_for(api.post("/api/jarvis", json={"text": "zzq qqz"}), 2)
@@ -429,7 +429,7 @@ def test_a_mode_change_during_a_question_keeps_its_label_and_new_questions_use_t
     assert changed.status_code == 200 and state.status_code == 200
     assert first["understood_by"] == "local_model" and first["intent"] == "ask_env"
     assert second["understood_by"] == "cloud_model" and second["intent"] == "ask_status"
-    assert lo.questions == ["how toasty is it in there"] and cl.questions == ["zzq qqz"]
+    assert lo.questions == ["how balmy is it in there"] and cl.questions == ["zzq qqz"]
     assert not lo.busy and not cl.busy
 
 
@@ -441,7 +441,7 @@ def test_the_voice_program_gets_the_same_reply_in_every_mode(loop):
     assert '["reply"]' in source and "timeout=8" in source and "/api/jarvis" in source and "/api/jarvis/mode" not in source
     house = House(loop).with_everything()
     for mode in ("local", "cloud", "auto"):
-        reply = ask(house, "how toasty is it in there", brain(mode))
+        reply = ask(house, "how balmy is it in there", brain(mode))
         assert reply.text == jarvis._answer(house.hub, Intent("ask_env", reason="temperature"))
 
 
@@ -464,7 +464,7 @@ def test_rules_mode_sends_nothing_to_real_providers(loop):
                      cloud=GroqProvider(s, transport=httpx.MockTransport(groq)))
     i.start_loading()
     house = House(loop).with_everything()
-    for text in ("how toasty is it in there", "zzq qqz", "anything burning in there"):
+    for text in ("how balmy is it in there", "zzq qqz", "anything burning in there"):
         ask(house, text, i)
     assert groq.requests == [] and ollama == []
     loop.run_until_complete(i.close())
@@ -474,7 +474,7 @@ def test_a_saved_fake_provider_still_works_as_before_the_modes(loop):
     """Tools and older tests give jarvis.run one provider: it is used directly, with no modes and no fallback."""
     house = House(loop).with_everything()
     fake = Fake("fake", "local", error="unreachable")
-    reply = ask(house, "how toasty is it in there", fake)
+    reply = ask(house, "how balmy is it in there", fake)
     assert reply.text == jarvis.MODEL_PROBLEMS["unreachable"] and fake.timeouts == [None]
     assert TEMPERATURE.intent == "read_only"
 
@@ -492,7 +492,7 @@ def test_the_server_keeps_running_while_both_models_think(loop):
 
     async def scenario():
         gaps, fire_took = [], None
-        question = asyncio.ensure_future(jarvis.run(house.hub, "how toasty is it in there", model))
+        question = asyncio.ensure_future(jarvis.run(house.hub, "how balmy is it in there", model))
         began = last = loop.time()
         while not question.done():
             await asyncio.sleep(0.01)

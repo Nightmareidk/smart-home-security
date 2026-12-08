@@ -485,6 +485,7 @@ CLARIFY = {
     "fire_and_gas": ("the fire and gas sensors", "Is there a fire or gas danger?"),
     "alerts": ("the open alerts", "Are there any alerts?"),
     "connectivity": ("the connections and sensor updates", "Are the sensors connected?"),
+    "mqtt": ("the connection to the MQTT broker", "Is MQTT connected?"),
     "summary": ("a summary of the whole house", "Give me a status report."),
 }
 WHICH_DEVICE = ("fan", "growlight", "pump")  # the examples when it is not clear which device was meant
@@ -497,3 +498,380 @@ def clarification(options: tuple[str, ...]) -> tuple[str, list[str]]:
         return f'Which device do you mean? Try asking about one device, such as "{examples[0]}", "{examples[1]}" or "{examples[2]}"', examples
     (a, x), (b, y) = CLARIFY[options[0]], CLARIFY[options[1]]
     return f'Do you mean {a} or {b}? Try asking "{x}" or "{y}"', [x, y]
+
+
+# ---------------------------------------------------------------- two things at once (Stage 2.3.6)
+NARROW = "I can answer up to two things in one question. Please ask about fewer things at a time, or ask for a status report."
+
+
+def narrow(options: tuple[str, ...]) -> tuple[str, list[str]]:
+    """More than two things were asked: nothing is left out silently. The suggestions are whole read-only questions."""
+    suggestions = [CLARIFY[o][1] for o in options[:2] if o in CLARIFY] + ["Give me a status report."]
+    return f"{NARROW} Try asking {join([f'\"{s}\"' for s in suggestions], 'or')}", suggestions
+
+
+# ---------------------------------------------------------------- history (Stage 2.3.6, docs/JARVIS_HISTORY.md)
+# Only words and numbers that history.py worked out from the saved readings. Nothing here reads the database.
+HISTORY_NAMES = {"temperature": "temperature", "humidity": "humidity", "air_quality": "air quality", "soil_moisture": "soil moisture"}
+_UNIT = {"temperature": "°C", "humidity": "%", "air_quality": " out of 100", "soil_moisture": "%"}
+_DIFFERENCE = {"temperature": ("°C", "°C"), "humidity": (" percentage point", " percentage points"),
+               "air_quality": (" point", " points"), "soil_moisture": (" percentage point", " percentage points")}
+PERIOD_LABELS = {
+    "last_hour": "in the last hour", "last_6_hours": "in the last 6 hours", "last_12_hours": "in the last 12 hours",
+    "last_24_hours": "in the last 24 hours", "today": "today so far", "yesterday": "yesterday",
+    "last_3_days": "in the last 3 days", "last_7_days": "in the last 7 days", "this_morning": "since 06:00 this morning",
+    "previous_day": "the day before", "previous_last_hour": "in the hour before that",
+    "previous_last_6_hours": "in the 6 hours before that", "previous_last_12_hours": "in the 12 hours before that",
+    "previous_last_24_hours": "in the 24 hours before that", "previous_last_3_days": "in the 3 days before that",
+    "previous_last_7_days": "in the 7 days before that",
+}
+STAT_WORDS = {"average": "average", "minimum": "lowest", "maximum": "highest", "latest": "last", "range": "range"}
+NOT_A_MESSAGE_COUNT = "The server saves at most one reading every {s:g} seconds, so this is not the number of messages the sensor sent."
+NO_ALERT_PROOF = ("That does not prove that nothing happened: alerts are only raised while the server is running and the "
+                  "sensors are reporting.")
+ACCESS_MEANING = ("A successful access event means the door was allowed to unlock (by fingerprint, keypad, face or the app). "
+                  "There is no sensor that shows whether the door was physically opened.")
+HISTORY_PERIODS = ("the last hour, the last 6, 12 or 24 hours, today, yesterday, the last 3 or 7 days, and since this "
+                   "morning (from 06:00)")
+HISTORY_LIMITS = {
+    "pressure": "Air pressure readings are not saved, so I cannot tell you about earlier air pressure. I can tell you the current air pressure.",
+    "gas": "Gas levels are not saved over time, so I cannot tell you about earlier gas levels. A gas danger raises a fire alert, "
+           'and I can tell you about those, for example "Were there any fire alerts yesterday?"',
+    "flame": "Flame sensor readings are not saved over time. A flame raises a fire alert, and I can tell you about those, for "
+             'example "Were there any fire alerts yesterday?"',
+    "door_lock": "Changes of the door lock are not saved, and there is no sensor that shows whether the door is open, so I "
+                 "cannot tell you when it was locked, unlocked or opened. I can tell you how the lock is now, or about door "
+                 'access events, for example "How many door access events were there today?"',
+    "devices": "Device on and off reports are not saved, so I cannot tell you when a device was on or for how long. I can "
+               "tell you whether it is on now.",
+    "security": "Changes of the security setting are not saved, so I cannot tell you when it was armed. I can tell you whether "
+                "it is armed now.",
+    "people": "I do not keep a record of who was home or who used the door, and I do not share who it was.",
+    "period": f"I can only answer about these periods: {HISTORY_PERIODS}. Please ask again with one of them.",
+    "future": "I cannot predict future readings. I can tell you the current readings and what was recorded in the past.",
+    "connection": "Connection and board changes are not saved, so I cannot tell you how they were earlier. I can tell you "
+                  "how they are now and when each sensor last reported.",
+    "plant_range": "I can only answer about plants 0 to 15.",
+    "morning_not_started": "It is not 06:00 yet, so this morning has not started. Ask about today or the last hour instead.",
+    "unknown": "I can answer about saved temperature, humidity, air quality and soil moisture readings, alerts and door "
+               f"access events, for these periods: {HISTORY_PERIODS}.",
+    "timeout": "Reading the saved history took too long, so I stopped. Please try a shorter period.",
+    "cancelled": "Reading the saved history was stopped.",
+    "error": "I could not read the saved history right now, so I cannot answer that. The Analytics screen may show it.",
+}
+
+
+def number(value: float) -> str:
+    """One decimal at most, without a trailing .0: 22, 22.4, -3.5. Never "-0"."""
+    text = f"{value:.1f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def amount(metric: str, value: float) -> str:
+    return f"{number(value)}{_UNIT[metric]}"
+
+
+def difference(metric: str, value: float) -> str:
+    one, many = _DIFFERENCE[metric]
+    size = number(abs(value))
+    return f"{size}{one if size == '1' else many}"
+
+
+def at(ts: float, now: float, zone) -> str:
+    """When, in the house's time zone: "at 14:03", "at 14:03 yesterday" or "on 5 December at 14:03"."""
+    from datetime import datetime, timedelta
+
+    when, today = datetime.fromtimestamp(ts, zone), datetime.fromtimestamp(now, zone).date()
+    clock = when.strftime("%H:%M")
+    if when.date() == today:
+        return f"at {clock}"
+    if when.date() == today - timedelta(days=1):
+        return f"at {clock} yesterday"
+    return f"on {when.day} {when.strftime('%B')} at {clock}"
+
+
+def _period_label(w) -> str:
+    return PERIOD_LABELS.get(w.period, "in that period")
+
+
+def _capital(text: str) -> str:
+    return text[0].upper() + text[1:] if text else text
+
+
+def _readings(n: int) -> str:
+    return f"{n:,} reading" if n == 1 else f"{n:,} readings"
+
+
+def _stat_value(statistic: str, s) -> float | None:
+    """The number a statistic stands for. summary is compared by its average."""
+    return {"average": s.average, "summary": s.average, "minimum": s.low, "maximum": s.high,
+            "latest": s.latest[1] if s.latest else None, "range": None if s.low is None else s.high - s.low,
+            "count": s.count}[statistic]
+
+
+def _notes(s, metric: str, label: str = "in this period") -> list[str]:
+    """What the reader should know about the data behind a number: one reading only, gaps, values left out."""
+    notes = []
+    if s.count == 1:
+        notes.append(f"Only one reading was saved {label}.")
+    elif s.count and s.coverage and s.coverage.gaps:
+        percent = int(s.coverage.fraction * 100)
+        share = "less than 1%" if percent < 1 else f"about {min(percent, 99)}%"
+        where = "the period" if label == "in this period" else label.removeprefix("in ")
+        notes.append(f"Some parts of {where} have no recorded data: the readings cover {share} of it.")
+    if s.invalid:
+        notes.append(f"{_capital(count(s.invalid, 'saved value'))} outside what the sensor can measure {'was' if s.invalid == 1 else 'were'} left out.")
+    return notes
+
+
+def _of(name: str, what: str = "readings") -> str:
+    """ "temperature readings", or "soil moisture readings for plant 1" (never "plant 1 readings")."""
+    base, _, plant = name.partition(" for ")
+    return f"{base} {what} for {plant}" if plant else f"{name} {what}"
+
+
+def _times(times, value_text: str, now: float, zone) -> str:
+    n, first, last = times
+    if n == 1:
+        return f", {at(first, now, zone)}"
+    return f". That value was recorded {n} times, first {at(first, now, zone)} and last {at(last, now, zone)}"
+
+
+def _trend_sentence(t, metric: str, name: str, label: str) -> str:
+    if t is None or t.verdict == "insufficient":
+        return (f"There are not enough saved {_of(name)} {label} to tell a trend: I need at least 6 readings, spread over the "
+                "period, that cover at least half of it.")
+    if t.verdict == "stable":
+        return f"The recorded {name} stayed about stable {label} (a change of {difference(metric, t.change)})."
+    word = "rose" if t.verdict == "increasing" else "fell"
+    return (f"The recorded {name} {word} {label}, by about {difference(metric, t.change)} "
+            f"(from about {amount(metric, t.start_value)} to {amount(metric, t.end_value)}).")
+
+
+def _sensor(statistic: str, metric: str, name: str, s, now: float, zone, store_interval: float) -> str:
+    """One series in one period. No reading: says so, never a number."""
+    label = _period_label(s.window)
+    if not s.count:
+        return " ".join([f"No {_of(name)} were recorded {label}.", *_notes(s, metric)])
+    n = _readings(s.count)
+    if statistic == "average":
+        text = f"The average recorded {name} {label} was {amount(metric, s.average)}, from {n}."
+    elif statistic in ("minimum", "maximum"):
+        value, times = (s.low, s.low_times) if statistic == "minimum" else (s.high, s.high_times)
+        text = f"The {STAT_WORDS[statistic]} recorded {name} {label} was {amount(metric, value)}"
+        if times and times[0] > 1:
+            text += f", from {n}{_times(times, amount(metric, value), now, zone)}."
+        else:
+            text += f"{_times(times, '', now, zone) if times else ''}, from {n}."
+    elif statistic == "range":
+        text = (f"The recorded {name} {label} varied by {difference(metric, s.high - s.low)}, from "
+                f"{amount(metric, s.low)} to {amount(metric, s.high)}, across {n}.")
+    elif statistic == "latest":
+        text = f"The last {name} recorded {label} was {amount(metric, s.latest[1])}, {at(s.latest[0], now, zone)}."
+    elif statistic == "count":
+        text = f"{s.count:,} {_of(name, 'reading was' if s.count == 1 else 'readings were')} saved {label}. {NOT_A_MESSAGE_COUNT.format(s=store_interval)}"
+    elif statistic == "trend":
+        return " ".join([_trend_sentence(s.trend, metric, name, label), *_notes(s, metric)])
+    else:  # summary
+        text = (f"{_capital(label)}, the recorded {name} averaged {amount(metric, s.average)}, with a lowest of "
+                f"{amount(metric, s.low)} and a highest of {amount(metric, s.high)}, from {n}.")
+        if s.trend and s.trend.verdict != "insufficient":
+            text += " " + _trend_sentence(s.trend, metric, name, "over the period")
+    return " ".join([text, *_notes(s, metric)])
+
+
+def _compare_previous(statistic: str, metric: str, name: str, now_s, then_s, store_interval: float) -> str:
+    stat = "average" if statistic == "summary" else statistic
+    a, b = _period_label(now_s.window), _period_label(then_s.window)
+    if then_s.window.period == "previous_day":
+        b = "yesterday" if now_s.window.period == "today" else "the day before yesterday"
+    whole = " (the whole day)" if then_s.window.calendar else ""
+    parts = []
+    if stat == "count":
+        parts.append(f"{now_s.count:,} {_of(name, 'reading was' if now_s.count == 1 else 'readings were')} saved {a}, "
+                     f"and {then_s.count:,} {b}{whole}. {NOT_A_MESSAGE_COUNT.format(s=store_interval)}")
+    else:
+        for s, label in ((now_s, a), (then_s, b)):
+            if not s.count:
+                parts.append(f"No {_of(name)} were recorded {label}.")
+        if now_s.count and then_s.count:
+            x, y = _stat_value(stat, now_s), _stat_value(stat, then_s)
+            word = {"range": "range of the recorded"}.get(stat, f"{STAT_WORDS[stat]} recorded")
+            fmt = (lambda v: difference(metric, v)) if stat == "range" else (lambda v: amount(metric, v))
+            parts.append(f"The {word} {name} {a} was {fmt(x)}, from {_readings(now_s.count)}. "
+                         f"{_capital(b)}{whole} it was {fmt(y)}, from {_readings(then_s.count)}.")
+            d = x - y
+            if number(abs(d)) == "0":
+                parts.append("That is about the same.")
+            else:
+                parts.append(f"That is {difference(metric, d)} {'higher' if d > 0 else 'lower'} {a}.")
+        else:
+            present = now_s if now_s.count else then_s if then_s.count else None
+            if present is not None:
+                x = _stat_value(stat, present)
+                word = {"range": "range of the recorded"}.get(stat, f"{STAT_WORDS[stat]} recorded")
+                fmt = difference(metric, x) if stat == "range" else amount(metric, x)
+                parts.append(f"The {word} {name} {_period_label(present.window) if present is now_s else b} was {fmt}, from "
+                             f"{_readings(present.count)}, so I cannot compare the two periods.")
+            else:
+                parts.append("So I cannot compare the two periods.")
+    if now_s.window.open and now_s.window.calendar:
+        parts.append("Today is not over yet, so this can still change.")
+    for s, label in ((now_s, a), (then_s, b)):
+        if s.count:
+            parts += _notes(s, metric, label)
+    return " ".join(parts)
+
+
+def _compare_now(statistic: str, metric: str, name: str, s, current: dict | None, now: float, zone) -> str:
+    """The reading now with a value from the past. A reading that is not current is never compared as if it were."""
+    past = _sensor(statistic, metric, name, s, now, zone, 0)
+    if current is None:
+        return f"I have not received a current {_of(name, 'reading')}, so I cannot compare it. {past}"
+    if current["status"] != "fresh" or current["value"] is None:
+        return f"{readings(current)} So I cannot compare it as a current reading. {past}"
+    if not s.count:
+        return f"{readings(current)} {past} So I cannot compare it."
+    d = current["value"] - _stat_value(statistic, s)
+    same = number(abs(d)) == "0"
+    verdict = "That is about the same as now." if same else f"It is {difference(metric, d)} {'higher' if d > 0 else 'lower'} now."
+    return f"{readings(current)} {past} {verdict}"
+
+
+def _plants(statistic: str, result, now: float, zone, current: dict[int, dict] | None) -> str:
+    """Every plant on its own, never one average of different plants."""
+    w, metric = result.window, "soil_moisture"
+    label = _period_label(w)
+    if not result.plants:
+        return f"No soil moisture readings were recorded {label}."
+    if result.request.compare != "none" or statistic in ("trend", "summary", "count"):
+        lines = []
+        for plant, s in result.plants:
+            name = f"soil moisture for plant {plant}"
+            if result.request.compare == "previous_period":
+                earlier = (result.earlier_plants or {}).get(plant)
+                from .history import SensorStats, previous
+                lines.append(_compare_previous(statistic, metric, name, s, earlier or SensorStats(previous(w, zone)), result.store_interval))
+            elif result.request.compare == "now":
+                lines.append(_compare_now(statistic, metric, name, s, (current or {}).get(plant), now, zone))
+            else:
+                lines.append(_sensor(statistic, metric, name, s, now, zone, result.store_interval))
+        return " ".join(lines)
+    word = {"average": "average", "minimum": "lowest", "maximum": "highest", "range": "range of the", "latest": "last"}[statistic]
+    values = [(plant, _stat_value(statistic, s), s) for plant, s in result.plants]
+    shown = []
+    for plant, value, s in values:
+        text = difference(metric, value) if statistic == "range" else amount(metric, value)
+        if statistic == "latest":
+            text += f" ({at(s.latest[0], now, zone)})"
+        shown.append(f"plant {plant} {text}")
+    head = f"{_capital(label)}, the {word} recorded soil moisture of each plant: {join(shown)}."
+    if statistic in ("minimum", "maximum") and len(values) > 1:
+        best = (min if statistic == "minimum" else max)(v for _, v, _ in values)
+        which = [str(p) for p, v, _ in values if v == best]
+        who = f"Plant {which[0]} had" if len(which) == 1 else f"Plants {join(which)} had"
+        head += f" {who} the {word} ({amount(metric, best)})."
+    notes = [f"plant {p}" for p, s in result.plants if s.count > 1 and s.coverage and s.coverage.gaps]
+    if notes:
+        head += f" Some parts of the period have no recorded data for {join(notes)}."
+    if any(s.count == 1 for _, s in result.plants):
+        head += f" Only one reading was saved for {join([f'plant {p}' for p, s in result.plants if s.count == 1])}."
+    return head
+
+
+def _alert_name(metric: str) -> tuple[str, str]:
+    return {
+        "alerts": ("alert", "alerts"), "fire_alerts": ("fire alert", "fire alerts"),
+        "critical_alerts": ("critical alert", "critical alerts"), "mold_alerts": ("mold warning", "mold warnings"),
+        "plant_alerts": ("dry plant warning", "dry plant warnings"),
+        "intrusion_alerts": ("intruder or unknown person alert", "intruder or unknown person alerts"),
+        "door_alerts": ("failed door attempts alert", "failed door attempts alerts"),
+    }[metric]
+
+
+def _events(statistic: str, result, now: float, zone) -> str:
+    s, metric, label = result.stats, result.request.metric, _period_label(result.window)
+    if metric == "door_access":
+        if not s.count:
+            return f"No door access events were recorded {label}."
+        parts = [f"{_capital(count(s.successful, 'successful door access event'))} and {count(s.failed, 'failed attempt')} "
+                 f"{'was' if s.count == 1 else 'were'} recorded {label}."]
+        if statistic in ("latest", "summary"):
+            if s.latest["success_ts"] is not None:
+                parts.append(f"The last successful one was {at(s.latest['success_ts'], now, zone)}.")
+            if s.latest["failed_ts"] is not None:
+                parts.append(f"The last failed one was {at(s.latest['failed_ts'], now, zone)}.")
+        if result.earlier is not None:
+            e = result.earlier
+            parts.append(f"{_capital(_period_label(e.window))}: {count(e.successful, 'successful event')} and {count(e.failed, 'failed attempt')}.")
+        parts.append(ACCESS_MEANING)
+        return " ".join(parts)
+    one, many = _alert_name(metric)
+    if not s.count:
+        text = f"No {many} were recorded {label}. {NO_ALERT_PROOF}"
+        if result.earlier is not None:
+            text += f" {_capital(_period_label(result.earlier.window))} there {'was' if result.earlier.count == 1 else 'were'} {count(result.earlier.count, one, many)}."
+        return text
+    parts = [f"{_capital(count(s.count, one, many))} {'was' if s.count == 1 else 'were'} recorded {label}"]
+    if metric != "critical_alerts" and s.critical:
+        parts[0] += ", and it was critical" if s.count == 1 else f", {s.critical} of them critical"
+    parts[0] += "."
+    if metric == "alerts" and statistic in ("count", "summary") and s.types:
+        parts.append(f"By kind: {join([f'{ALERT_TYPES.get(t, t.replace(chr(95), chr(32)))} ({n})' for t, n in s.types])}.")
+    if statistic in ("latest", "summary"):
+        latest = s.latest
+        state = "It has been acknowledged." if latest["acknowledged"] else "It is still open."
+        parts.append(f"The last one was {at(latest['ts'], now, zone)}: {_sentence(latest['message'])} {state}")
+    elif s.still_open:
+        parts.append(f"{s.still_open} of {'it is' if s.count == 1 else 'them are'} still open.")
+    if result.earlier is not None:
+        e = result.earlier
+        parts.append(f"{_capital(_period_label(e.window))} there {'was' if e.count == 1 else 'were'} {count(e.count, one, many)}.")
+        if result.window.open and result.window.calendar:
+            parts.append("Today is not over yet, so this can still change.")
+    return " ".join(parts)
+
+
+def history(result, now: float, zone, current=None, fire: dict | None = None) -> str:
+    """The answer to a history question. current: the reading now (compare now), from the same house tools as always;
+    for every plant, {plant: reading}. fire: the fire and gas status now: a danger is always said first."""
+    request, statistic = result.request, result.request.statistic
+    parts = _dangers(fire) if fire else []
+    if request.metric in HISTORY_NAMES and request.metric == "soil_moisture" and request.plant == "all":
+        parts.append(_plants(statistic, result, now, zone, current))
+    elif request.metric in HISTORY_NAMES:
+        metric = request.metric
+        name = f"soil moisture for plant {request.plant}" if metric == "soil_moisture" else HISTORY_NAMES[metric]
+        if metric == "soil_moisture" and not result.plant_known:
+            parts.append(f"I have no saved soil moisture readings for plant {request.plant} at all.")
+        elif request.compare == "previous_period":
+            parts.append(_compare_previous(statistic, metric, name, result.stats, result.earlier, result.store_interval))
+        elif request.compare == "now":
+            parts.append(_compare_now(statistic, metric, name, result.stats, current, now, zone))
+        else:
+            parts.append(_sensor(statistic, metric, name, result.stats, now, zone, result.store_interval))
+    else:
+        parts.append(_events(statistic, result, now, zone))
+    if result.defaulted:
+        parts.append(f"You did not name a period, so I used {_period_label(result.window).removeprefix('in ')}.")
+    return " ".join(parts)
+
+
+def history_limit(reason: str, fire: dict | None = None) -> str:
+    return " ".join([*(_dangers(fire) if fire else []), HISTORY_LIMITS[reason]])
+
+
+def period_clarification(suggestions: list[str]) -> str:
+    """Which period: the user asks again in full (there is no memory of the question yet)."""
+    return (f"Which period do you mean? I can answer for {HISTORY_PERIODS}. Try asking "
+            f"{join([f'\"{s}\"' for s in suggestions], 'or')}")
+
+
+# "Will mold grow?" (Stage 2.3.6): the mold risk now, never a prediction.
+MOLD_NO_PREDICTION = ("I cannot predict whether mold will grow. This is the risk from the latest readings: mold needs damp, "
+                      "warm air for a long time.")
+
+
+def danger_first(fire: dict | None) -> str:
+    """A fire or gas danger now, said before any answer about the past. Empty when there is none."""
+    return " ".join(_dangers(fire)) if fire else ""

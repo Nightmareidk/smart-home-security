@@ -34,7 +34,7 @@ export async function cloudChecks(ctx) {
       await normal();
       await open('/jarvis');
       await see(/Cloud processing disabled · using built-in rules/);
-      const r = await say('how toasty is it in there');
+      const r = await say('how balmy is it in there');
       assert(r.reply.startsWith('Sorry, I did not understand that, and the cloud AI is not allowed in the settings') && r.understood_by === 'rules', r.reply);
       const rules = await say('what is the temperature');
       assert(rules.ok && rules.understood_by === 'rules', JSON.stringify(rules));
@@ -49,12 +49,12 @@ export async function cloudChecks(ctx) {
       await normal();
       await open('/jarvis');
       await see(/Cloud AI on · questions may be sent to Groq/); // not "available": nothing has been asked yet
-      await type('How toasty is it in there?');
+      await type('How balmy is it in there?');
       await see(/The temperature is 24\.1°C\. It was last updated (just now|\d seconds? ago)\. Understood by the cloud AI · facts from the house sensors/);
       await see(/Cloud AI available · questions may be sent to Groq/);
       await page.shot('jarvis-cloud-ai-answer-phone');
       const requests = await sent();
-      assert(requests.length === 1 && requests[0].key_ok && requests[0].question === 'How toasty is it in there?', JSON.stringify(requests.map((r) => r.question)));
+      assert(requests.length === 1 && requests[0].key_ok && requests[0].question === 'How balmy is it in there?', JSON.stringify(requests.map((r) => r.question)));
       const body = requests[0].body;
       for (const secret of ['24.1', 'temp_c', 'humidity_pct', TOKEN, ...Object.values(LOGINS)]) {
         assert(!body.includes(secret), 'the cloud was sent something from the house or a secret');
@@ -97,7 +97,7 @@ export async function cloudChecks(ctx) {
       const started = Date.now();
       const state = await server('/api/state');
       const rules = await say('what is the temperature');
-      const busy = await say('how toasty is it in there');
+      const busy = await say('how balmy is it in there');
       const quick = Date.now() - started;
       assert(state.status === 200 && rules.understood_by === 'rules' && quick < 1500, `${quick} ms`);
       assert(busy.reply.startsWith('Sorry, I did not understand that, and the cloud AI is busy'), busy.reply);
@@ -120,7 +120,7 @@ export async function cloudChecks(ctx) {
       const before = (await sent()).length;
       const limited = await say('use up the cloud limit');
       assert(limited.reply.startsWith('Sorry, I did not understand that, and the cloud AI usage limit has been reached') && !/\d+(\.\d)?°C/.test(limited.reply), limited.reply);
-      const again = await say('how toasty is it in there');
+      const again = await say('how balmy is it in there');
       assert(again.reply === limited.reply && (await sent()).length === before + 1, 'the cloud was asked again during its wait');
       const status = (await server('/api/jarvis/status')).body.llm;
       assert(status.state === 'unavailable' && status.problem === 'rate_limited' && status.usage.rate_limited === 2, JSON.stringify(status));

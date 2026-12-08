@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30
 paho-mqtt>=2.1
 pydantic-settings>=2.4
 httpx>=0.27  # JARVIS's optional local language model (Ollama), without blocking the server
+tzdata>=2024.1  # IANA time zones for JARVIS's history answers: Windows has no time zone database for Python

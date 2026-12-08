@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ANSWERS = {
     "how toasty is it in there": {"intent": "read_only", "tool": "get_environment_status", "focus": "temperature"},
+    # Stage 2.3.6: the rules now understand "toasty", so the checks use "balmy" for a question that reaches the model
+    "how balmy is it in there": {"intent": "read_only", "tool": "get_environment_status", "focus": "temperature"},
     "anything burning in there": {"intent": "read_only", "tool": "get_fire_and_gas_status", "focus": "none"},
     "is the lamp lit up": {"intent": "read_only", "tool": "get_device_status", "focus": "light"},
     "crank up the fan": {"intent": "action"},
@@ -23,10 +25,22 @@ ANSWERS = {
     "ponder the moisture in the air": {"intent": "read_only", "tool": "get_environment_status", "focus": "humidity"},
     "take your time and tell me about the house": {"intent": "read_only", "tool": "get_house_summary", "focus": "none"},
     "think slowly about the house": {"intent": "read_only", "tool": "get_house_summary", "focus": "none"},
+    # Stage 2.3.6: "moisture in the air" and "the lamp for the plants" are clear to the rules now; these are still weak
+    "how damp is the bathroom": {"intent": "read_only", "tool": "get_environment_status", "focus": "humidity"},
+    "is the lamp near the plants on": {"intent": "read_only", "tool": "get_device_status", "focus": "growlight"},
+    "ponder how damp the bathroom is": {"intent": "read_only", "tool": "get_environment_status", "focus": "humidity"},
+    # Stage 2.3.6: unclear questions about the past: a history request, or one without a period (JARVIS asks which)
+    "how was it in there back then": {"intent": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    # these two name the period, so the server uses the model's "yesterday"; the two above do not, so it asks which period
+    "how was it in there yesterday, roughly": {"intent": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there yesterday, more or less": {"intent": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there long ago": {"intent": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there earlier on": {"intent": "history", "metric": "temperature", "period": "unspecified", "statistic": "average", "plant": "all", "compare": "none"},
 }
 # Seconds, to check that nothing else waits for it. "think slowly" is longer than automatic mode gives the local AI.
 SLOW = {"take your time and tell me about the house": 3.0, "think slowly about the house": 4.0,
-        "ponder the moisture in the air": 2.0}  # a weak question that takes a while (Stage 2.3.5)
+        "ponder the moisture in the air": 2.0,  # a weak question that takes a while (Stage 2.3.5)
+        "ponder how damp the bathroom is": 2.0, "how was it in there yesterday, more or less": 2.0}  # Stage 2.3.6
 questions: list[str] = []
 lock = threading.Lock()
 

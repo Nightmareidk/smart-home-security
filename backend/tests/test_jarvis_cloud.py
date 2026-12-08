@@ -62,13 +62,13 @@ def test_a_question_the_rules_do_not_know_goes_to_the_cloud_and_the_house_answer
     house = House(loop).with_everything()
     house.message("home/env/bathroom", {"temp_c": 27.65, "humidity": 61.35, "pressure_hpa": 1003.75})
     fake = FakeGroq(groq_reply(kind("get_environment_status", "temperature")))
-    reply = ask(house, "  How   toasty is it in there?  ", groq(fake))
+    reply = ask(house, "  How   balmy is it in there?  ", groq(fake))
     assert (reply.ok, reply.intent, reply.understood_by) == (True, "ask_env", "cloud_model")
     assert reply.text == jarvis._answer(house.hub, Intent("ask_env", reason="temperature"))
     assert "27.6" in reply.text or "27.7" in reply.text
     # Groq got the question and nothing from the house.
     body = fake.bodies()[0]
-    assert body["messages"][1] == {"role": "user", "content": "How toasty is it in there?"}
+    assert body["messages"][1] == {"role": "user", "content": "How balmy is it in there?"}
     sent = fake.requests[0].content.decode()
     for value in ("27.6", "27.7", "61.3", "61.4", "1003", "24.3", "gas_level", "home/", "armed", "test-token"):
         assert value not in sent.replace("whether the security system is armed", "")
@@ -76,7 +76,7 @@ def test_a_question_the_rules_do_not_know_goes_to_the_cloud_and_the_house_answer
 
 def test_a_long_question_is_cut_before_it_is_sent(house):
     fake = FakeGroq()
-    ask(house, "how toasty " + "very " * 100 + "is it", groq(fake))
+    ask(house, "how balmy " + "very " * 100 + "is it", groq(fake))
     assert len(fake.bodies()[0]["messages"][1]["content"]) == 200
 
 
@@ -84,8 +84,10 @@ def test_a_long_question_is_cut_before_it_is_sent(house):
     "text",
     ["turn on the fan", "lock the door", "arm the system", "water the plants", "silence the alarm", "unlock the door",
      "disarm security", "what is the temperature", "is the fan on", "how are the plants", "who is home", "help",
-     "what was the temperature yesterday", "Has the humidity been rising today?", "how damp has it been recently",
-     "was anything burning earlier", "is it chillier than yesterday", "turn on the fan and the light"],
+     "what was the temperature yesterday", "Has the humidity been rising today?", "is it chillier than yesterday",
+     "turn on the fan and the light"],
+    # Stage 2.3.6: "how damp has it been recently" and "was anything burning earlier" were here. They are about the past
+    # but do not say clearly what, so they now go to the model, which can choose a history request (see the next test).
 )
 def test_commands_known_questions_and_questions_about_the_past_never_reach_the_cloud(loop, text):
     fake = FakeGroq()
@@ -96,8 +98,23 @@ def test_commands_known_questions_and_questions_about_the_past_never_reach_the_c
 
 
 def test_a_question_about_a_trend_is_not_answered_with_a_current_reading(house):
-    reply = ask(house, "Has the humidity been rising today?", FakeCloud(read("get_environment_status", "humidity")))
-    assert (reply.intent, reply.text) == ("history", jarvis.HISTORY_TEXT)
+    # Stage 2.3.6: before, this was refused ("I only know the latest readings"). Now the rules answer it from the SAVED
+    # humidity of today, without the cloud. Here only one reading was saved, so there is no trend: never the reading now.
+    cloud = FakeCloud(read("get_environment_status", "humidity"))
+    reply = ask(house, "Has the humidity been rising today?", cloud)
+    assert (reply.intent, reply.understood_by) == ("ask_history", "rules") and cloud.questions == []
+    assert reply.text.startswith("There are not enough saved humidity readings today so far to tell a trend")
+    assert "The humidity is" not in reply.text
+
+
+@pytest.mark.parametrize("text", ["how damp has it been recently", "was anything burning earlier"])
+def test_an_unclear_question_about_the_past_is_never_answered_with_a_reading_now(house, text):
+    """Stage 2.3.6: an unclear question about the past reaches the model, but if it chooses a tool for NOW, that is not
+    used: a question about the past never gets the reading now."""
+    cloud = FakeCloud(read("get_environment_status", "humidity"))
+    reply = ask(house, text, cloud)
+    assert cloud.questions == [text]
+    assert (reply.ok, reply.intent, reply.text) == (False, "history", jarvis.HISTORY_TEXT)
 
 
 @pytest.mark.parametrize(
@@ -194,7 +211,7 @@ CLOUD_REASONS = ["busy", "timeout", "unreachable", "model_missing", "http_error"
 @pytest.mark.parametrize("reason", CLOUD_REASONS)
 def test_when_the_cloud_fails_jarvis_says_so_and_makes_nothing_up(house, reason):
     before = house.everything()
-    reply = ask(house, "how toasty is it in there", FakeCloud(error=reason))
+    reply = ask(house, "how balmy is it in there", FakeCloud(error=reason))
     assert house.everything() == before
     assert (reply.ok, reply.intent, reply.understood_by) == (False, "unknown", "rules")
     assert reply.text == jarvis.CLOUD_PROBLEMS[reason]
@@ -221,7 +238,7 @@ def test_the_local_failure_words_are_unchanged():
 
 
 def test_an_unexpected_cloud_error_does_not_break_jarvis(house):
-    reply = ask(house, "how toasty is it in there", groq(FakeGroq(RuntimeError("boom"))))
+    reply = ask(house, "how balmy is it in there", groq(FakeGroq(RuntimeError("boom"))))
     assert (reply.ok, reply.intent, reply.text) == (False, "unknown", jarvis.CLOUD_PROBLEMS["error"])
 
 
@@ -234,7 +251,7 @@ def test_an_unexpected_cloud_error_does_not_break_jarvis(house):
 def test_when_groq_fails_commands_and_known_questions_still_work_and_nothing_else_is_asked(house, answer):
     fake = FakeGroq(answer)
     model = groq(fake)
-    failed = ask(house, "how toasty is it in there", model)
+    failed = ask(house, "how balmy is it in there", model)
     assert not failed.ok and failed.understood_by == "rules" and len(fake.requests) == 1
     command = ask(house, "turn on the fan", model)
     assert command.ok and house.sent("home/actuator/fan/command") == [{"action": "on"}]
@@ -260,7 +277,7 @@ def test_a_failed_cloud_question_never_goes_to_another_provider(house, monkeypat
 
     monkeypatch.setattr(httpx.AsyncClient, "send", send)
     fake = FakeGroq(answer)
-    reply = ask(house, "how toasty is it in there", groq(fake))
+    reply = ask(house, "how balmy is it in there", groq(fake))
     assert not reply.ok and reply.understood_by == "rules" and reply.text in jarvis.CLOUD_PROBLEMS.values()
     assert len(fake.requests) == 1 and elsewhere == []
 
@@ -268,7 +285,7 @@ def test_a_failed_cloud_question_never_goes_to_another_provider(house, monkeypat
 def test_without_cloud_permission_jarvis_answers_with_its_rules_and_sends_nothing(house):
     fake = FakeGroq()
     model = groq(fake, llm_cloud_allowed=False)
-    reply = ask(house, "how toasty is it in there", model)
+    reply = ask(house, "how balmy is it in there", model)
     assert reply.text == jarvis.CLOUD_PROBLEMS["cloud_not_allowed"] and fake.requests == []
     assert ask(house, "what is the temperature", model).ok
 
@@ -305,8 +322,8 @@ def test_a_fire_is_handled_while_the_cloud_is_slow(loop):
 
 
 def test_the_key_is_never_in_a_live_update_or_saved_row(house):
-    ask(house, "how toasty is it in there", groq(FakeGroq(groq_reply(kind("get_environment_status", "temperature")))))
-    ask(house, "how toasty is it in there", groq(FakeGroq(httpx.Response(401))))
+    ask(house, "how balmy is it in there", groq(FakeGroq(groq_reply(kind("get_environment_status", "temperature")))))
+    ask(house, "how balmy is it in there", groq(FakeGroq(httpx.Response(401))))
     assert KEY not in json.dumps(house.broadcasts, default=str)
     assert KEY not in "\n".join(house.db._conn.iterdump())
 

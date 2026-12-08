@@ -76,14 +76,20 @@ STRONG = [
     ("Is the sensor data up to date?", "ask_connection", "when"),
     ("Why am I getting a mold warning?", "ask_mold", None),
     ("Did I remember to lock the front door?", "ask_door", None),
+    # Stage 2.3.6: these two were WEAK. Moisture in the air is the humidity, and a lamp for the plants is the grow light.
+    ("How much moisture is in the air?", "ask_env", "humidity"),
+    ("Is the lamp for the plants on?", "ask_device", None),
 ]
 WEAK = [
-    "How much moisture is in the air?",  # "moisture" alone was taken for the plants
-    "How damp is the bathroom?",
-    "Is the lamp for the plants on?",  # a device and the plants
+    "How damp is the bathroom?",  # water, and only the room: most likely the air, but a model decides
+    "Is the lamp near the plants on?",  # a device and the plants
     "How humid is the soil?",  # the air and the soil
-    "Is the security system armed and the door locked?",  # two different things
+    "Does the security system cover the door?",  # two different things
+    # Stage 2.3.6: "How much moisture is in the air?" and "Is the lamp for the plants on?" are strong now (see STRONG), and
+    # "Is the security system armed and the door locked?" is two clear questions, answered together (see below).
 ]
+# The weak question used by the tests below. Until Stage 2.3.6 it was "How much moisture is in the air?".
+WEAK_QUESTION = "How damp is the bathroom?"
 
 
 @pytest.mark.parametrize("text,kind,reason", STRONG)
@@ -130,14 +136,26 @@ def test_rules_only_never_answers_a_weak_match_with_its_guess(house, text):
 
 
 def test_the_old_moisture_mistake_is_gone(house):
-    """Before Stage 2.3.5 the rules answered this with the soil of the plants."""
+    """Before Stage 2.3.5 the rules answered this with the soil of the plants. Stage 2.3.5 asked back; Stage 2.3.6 answers
+    the humidity, because moisture IN THE AIR is the humidity. Plain "moisture" still gets a question back."""
     reply = ask(house, "How much moisture is in the air?")
-    assert reply.intent == "ambiguous" and reply.options == ("humidity", "plants")
+    assert (reply.intent, reply.understood_by) == ("ask_env", "rules") and reply.text.startswith("The humidity is")
+    assert ask(house, "How much moisture is there?").options == ("humidity", "plants")
+
+
+def test_two_clear_questions_in_one_are_answered_together(house):
+    """Stage 2.3.6: was a weak match with a question back. Both parts are clear, so both are answered, each with its own
+    words and its own freshness, without a model."""
+    lo, cl = local(), cloud()
+    reply = ask(house, "Is the security system armed and the door locked?", brain("local", lo, cl))
+    assert asked(lo, cl) == 0 and (reply.intent, reply.understood_by, reply.reads) == ("ask_multi", "rules", ("security", "door"))
+    tools = house.hub.tools
+    assert reply.text == f"{answers.security(tools.get_security_status())} {answers.door(tools.get_door_status())}"
 
 
 @pytest.mark.parametrize("problem", ["timeout", "unreachable", "starting", "invalid_output", "busy"])
 def test_an_unavailable_model_never_turns_a_weak_guess_into_an_answer(house, problem):
-    reply = ask(house, "How much moisture is in the air?", brain("local", local(error=problem)))
+    reply = ask(house, WEAK_QUESTION, brain("local", local(error=problem)))
     assert reply.ok is False and reply.text == jarvis.problem_text(problem, "local")
     assert "humidity is" not in reply.text and "soil moisture" not in reply.text
 
@@ -167,8 +185,9 @@ DISTINCTIONS = [
     # now or the past
     ("When did the sensors last send data?", "ask_connection", "when", False),
     ("When was the latest temperature reading received?", "ask_connection", "when", False),
-    ("Has the humidity been rising today?", "history", None, False),
-    ("What was the temperature yesterday?", "history", None, False),
+    # Stage 2.3.6: these were refused as "history"; the saved history answers them now
+    ("Has the humidity been rising today?", "ask_history", None, False),
+    ("What was the temperature yesterday?", "ask_history", None, False),
     # a story or the house
     ("Write me a poem about my plants", "unsupported", "creative", False),
     ("Tell me a story about the fan", "unsupported", "creative", False),
@@ -472,10 +491,16 @@ def test_no_clarification_can_change_anything(loop, pair):
                                   "Was the gas level higher last night?", "How often was the door opened this week?",
                                   "What was the average humidity over the past seven days?"])
 def test_questions_about_the_past_are_never_answered_with_the_current_reading(house, text):
+    """Stage 2.3.6: these were all refused with HISTORY_TEXT. Now the rules answer them from SAVED history, or say what is
+    not saved (gas, the door being opened) or which periods they support ("last night", "this week"), without asking a
+    model. With nothing saved, no answer may contain a reading: the reading now is never given as the past."""
+    house.db._conn.execute("DELETE FROM readings")  # with_everything() saved the live readings as history too
+    house.db._conn.commit()
     for model in (None, brain("local", local(choice=HUMIDITY))):
         reply = ask(house, text, model)
-        assert (reply.ok, reply.text) == (False, jarvis.HISTORY_TEXT)
+        assert reply.understood_by == "rules" and reply.intent in ("ask_history", "history", "ambiguous")
         assert "%" not in reply.text and "°C" not in reply.text
+        assert reply.text != jarvis._answer(house.hub, jarvis.intent_for(HUMIDITY))
 
 
 @pytest.mark.parametrize("text", ["When was the latest temperature reading received?", "Is the sensor data up to date?",
@@ -490,27 +515,27 @@ def test_questions_about_how_new_the_readings_are_are_answered_now(house, text):
 
 def test_local_mode_never_sends_a_weak_question_to_the_cloud(house):
     lo, cl = local(error="timeout"), cloud()
-    ask(house, "How much moisture is in the air?", brain("local", lo, cl))
+    ask(house, WEAK_QUESTION, brain("local", lo, cl))
     assert (len(lo.questions), len(cl.questions)) == (1, 0)
 
 
 def test_cloud_mode_never_asks_the_local_ai(house):
     lo, cl = local(), cloud(choice=HUMIDITY)
-    ask(house, "How much moisture is in the air?", brain("cloud", lo, cl))
+    ask(house, WEAK_QUESTION, brain("cloud", lo, cl))
     assert (len(lo.questions), len(cl.questions)) == (0, 1)
 
 
 @pytest.mark.parametrize("choice", [AMBIGUOUS, Choice(intent="unsupported"), Choice(intent="action")])
 def test_a_valid_clarification_or_refusal_from_the_local_ai_is_not_sent_to_the_cloud(house, choice):
     lo, cl = local(choice=choice), cloud(choice=HUMIDITY)
-    reply = ask(house, "How much moisture is in the air?", brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=True))
+    reply = ask(house, WEAK_QUESTION, brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=True))
     assert (len(lo.questions), len(cl.questions)) == (1, 0)
     assert reply.understood_by == "local_model" and reply.fallback is None
 
 
 def test_automatic_mode_still_falls_back_for_a_weak_question_after_a_technical_problem(house):
     lo, cl = local(error="unreachable"), cloud(choice=HUMIDITY)
-    reply = ask(house, "How much moisture is in the air?", brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=True))
+    reply = ask(house, WEAK_QUESTION, brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=True))
     assert (reply.understood_by, reply.fallback) == ("cloud_model", "unreachable")
 
 
@@ -523,13 +548,13 @@ def test_rules_mode_asks_neither_model(house, text):
 
 def test_cloud_permission_still_decides_for_weak_questions(house):
     lo, cl = local(), cloud(choice=HUMIDITY)
-    reply = ask(house, "How much moisture is in the air?", brain("cloud", lo, cl, llm_cloud_allowed=False))
+    reply = ask(house, WEAK_QUESTION, brain("cloud", lo, cl, llm_cloud_allowed=False))
     assert asked(lo, cl) == 0 and reply.ok is False
 
 
 def test_fallback_permission_still_decides_for_weak_questions(house):
     lo, cl = local(error="unreachable"), cloud(choice=HUMIDITY)
-    reply = ask(house, "How much moisture is in the air?", brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=False))
+    reply = ask(house, WEAK_QUESTION, brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=False))
     assert cl.questions == [] and reply.ok is False
 
 
@@ -542,7 +567,7 @@ def test_a_slow_answer_to_a_weak_question_does_not_hold_up_a_fire_alarm(loop):
     lo = local(choice=HUMIDITY, wait=gate)
 
     async def scenario():
-        question = asyncio.ensure_future(jarvis.run(house.hub, "How much moisture is in the air?", brain("local", lo)))
+        question = asyncio.ensure_future(jarvis.run(house.hub, WEAK_QUESTION, brain("local", lo)))
         started = time.monotonic()
         await asyncio.sleep(0.05)
         assert time.monotonic() - started < 0.3, "the server stopped while the question was sent to the model"
@@ -564,7 +589,7 @@ def test_a_busy_local_ai_refuses_a_second_weak_question_instead_of_queueing(loop
     model = brain("auto", lo, cl, llm_auto_cloud_fallback_allowed=True)
 
     async def two():
-        first = asyncio.ensure_future(jarvis.run(house.hub, "How much moisture is in the air?", model))
+        first = asyncio.ensure_future(jarvis.run(house.hub, WEAK_QUESTION, model))
         await asyncio.sleep(0.05)
         second = await jarvis.run(house.hub, "How damp is the bathroom?", model)
         gate.set()

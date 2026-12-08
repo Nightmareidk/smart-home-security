@@ -263,16 +263,21 @@ def test_the_cloud_schema_allows_exactly_the_read_only_tools_and_their_focus_val
     assert all(len(k) == 1 for k in kinds)
     kinds = [k[0] for k in kinds]
     assert len(kinds) == len(set(kinds))  # Groq's strict mode needs one different value in every branch
-    assert set(kinds) == set(TOOLS) | {"action", "unsupported", "ambiguous"}  # "ambiguous": Stage 2.3.5
+    # "ambiguous": Stage 2.3.5. "multi_read" and "history": Stage 2.3.6
+    assert set(kinds) == set(TOOLS) | {"action", "unsupported", "ambiguous", "multi_read", "history"}
     for branch in branches:
         assert branch["type"] == "object" and branch["additionalProperties"] is False
         assert branch["required"] == list(branch["properties"])  # strict mode: every field is required
         name = branch["properties"]["kind"]["enum"][0]
         if name in TOOLS:
             assert branch["properties"]["focus"]["enum"] == list(llm.TOOL_FOCUS[name])
-        elif name == "ambiguous":
+        elif name in ("ambiguous", "multi_read"):
             assert list(branch["properties"]) == ["kind", "first", "second"]
             assert branch["properties"]["first"]["enum"] == branch["properties"]["second"]["enum"] == list(llm.CLARIFY_OPTIONS)
+        elif name == "history":  # only fixed values: never free text, never SQL
+            assert list(branch["properties"]) == ["kind", *llm.HISTORY_FIELDS]
+            for field, values in llm.HISTORY_FIELDS.items():
+                assert branch["properties"][field] == {"type": "string", "enum": list(values)}
         else:
             assert list(branch["properties"]) == ["kind"]
 
@@ -285,18 +290,22 @@ def test_the_cloud_prompt_offers_the_same_tools_and_nothing_that_acts():
     # The examples use the cloud reply shape, and say the same as the local ones.
     assert '"could you put the heater on" -> {"choice": {"kind": "action"}}' in llm.GROQ_SYSTEM_PROMPT
     assert '"is it humid in there" -> {"choice": {"kind": "get_environment_status", "focus": "humidity"}}' in llm.GROQ_SYSTEM_PROMPT
-    assert len(llm.GROQ_SYSTEM_PROMPT) < 6000
+    # Stage 2.3.6: was < 6000. The history request and two reads made it 6,259 characters (measured: about 1,590 local
+    # tokens; the cloud's count is in docs/JARVIS_HISTORY.md). Still a limit, so it cannot grow by accident.
+    assert len(llm.GROQ_SYSTEM_PROMPT) < 6500
 
 
 def test_the_local_model_request_is_exactly_as_before():
     """What Ollama is sent must only change on purpose. Stage 2.3.3 kept the Stage 2.3.2 request (b16c79e8914883c3,
     c3e3ac2e6abeec1a, e8bd9e40683a8581). Stage 2.3.5 changed it on purpose: clearer tool boundaries and the clarification
-    choice (docs/JARVIS_LLM.md, "Prompt changes"). These are the Stage 2.3.5 fingerprints."""
+    choice (docs/JARVIS_LLM.md, "Prompt changes"). Stage 2.3.6 changed it on purpose again: the history request and two
+    reads (docs/JARVIS_HISTORY.md, "Schema and prompt"). The Stage 2.3.5 fingerprints were 2d15f2bbf6d0b77c,
+    d4a7561a6826a387 and 2252655723f12c08. These are the Stage 2.3.6 ones."""
     p = OllamaProvider(Settings(_env_file=None, llm_enabled=True))
     fingerprint = lambda value: hashlib.sha256(value.encode()).hexdigest()[:16]  # noqa: E731
-    assert fingerprint(llm.SYSTEM_PROMPT) == "2d15f2bbf6d0b77c"
-    assert fingerprint(json.dumps(llm.OUTPUT_SCHEMA, sort_keys=True)) == "d4a7561a6826a387"
-    assert fingerprint(json.dumps(p._question("is it chilly in there"), sort_keys=True)) == "2252655723f12c08"
+    assert fingerprint(llm.SYSTEM_PROMPT) == "5328369448a340ff"
+    assert fingerprint(json.dumps(llm.OUTPUT_SCHEMA, sort_keys=True)) == "0423b1c985fe2925"
+    assert fingerprint(json.dumps(p._question("is it chilly in there"), sort_keys=True)) == "0a782da5f2969d5e"
 
 
 # ---------------------------------------------------------------- what comes back

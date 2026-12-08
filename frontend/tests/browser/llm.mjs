@@ -24,7 +24,7 @@ export async function llmChecks(ctx) {
     await normal();
     await open('/jarvis');
     await see(/Jarvis .*Built-in rules only/);
-    const r = await say('how toasty is it in there');
+    const r = await say('how balmy is it in there');
     assert(r.reply === UNKNOWN && r.understood_by === 'rules' && r.ok === false, JSON.stringify(r));
     assert((await server('/api/jarvis/status')).body.llm.enabled === false, 'the status says it is on');
   });
@@ -36,7 +36,7 @@ export async function llmChecks(ctx) {
       await normal();
       await open('/jarvis');
       await see(/Local AI ready · runs on this laptop/);
-      await type('How toasty is it in there?');
+      await type('How balmy is it in there?');
       await see(/The temperature is 24\.1°C\. It was last updated (just now|\d seconds? ago)\. Understood by the local AI · facts from the house sensors/);
       await page.shot('jarvis-local-ai-answer-phone');
       // A question the rules know is still answered by them, without the model.
@@ -74,7 +74,7 @@ export async function llmChecks(ctx) {
       const started = Date.now();
       const state = await server('/api/state');
       const rules = await say('what is the temperature');
-      const busy = await say('how toasty is it in there');
+      const busy = await say('how balmy is it in there');
       const quick = Date.now() - started;
       assert(state.status === 200 && rules.understood_by === 'rules' && quick < 1500, `${quick} ms`);
       assert(busy.reply.startsWith('Sorry, I did not understand that, and the local AI is busy'), busy.reply);
@@ -99,7 +99,7 @@ export async function llmChecks(ctx) {
       // to give up on a port where nothing listens.
       await until('the failed load', async () => (await server('/api/jarvis/status')).body.llm.state === 'unavailable', 10_000);
       commands().length = 0;
-      const r = await say('how toasty is it in there');
+      const r = await say('how balmy is it in there');
       assert(r.reply.startsWith('Sorry, I did not understand that, and the local AI is not available') && !/\d+(\.\d)?°C/.test(r.reply), r.reply);
       await open('/jarvis');
       await see(/Local AI unavailable · using built-in rules/);

@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -107,6 +108,11 @@ class Settings(BaseSettings):
     # Changes of the mode from the app, for everyone together (every app has the same token).
     llm_mode_changes_per_minute: Annotated[int, Field(ge=1, le=60)] = 10
 
+    # The house's time zone (an IANA name), for JARVIS's history answers (Stage 2.3.6, docs/JARVIS_HISTORY.md): "today",
+    # "yesterday" and "this morning" are calendar times in this zone. Readings are still saved in UTC. Europe/Istanbul is the
+    # development house's zone. The Analytics screen shows times in the phone's own zone, which can be different.
+    timezone: str = "Europe/Istanbul"
+
     def fresh_seconds(self, source: ReadingSource) -> float:
         return self.reading_fresh_seconds_by_source.get(source, self.reading_fresh_seconds)
 
@@ -120,6 +126,21 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_mode_is_no_mode(cls, mode):
         return None if isinstance(mode, str) and not mode.strip() else mode
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone_must_be_known(cls, name: str) -> str:
+        """An IANA name such as Europe/Istanbul. A wrong name stops the server at start-up instead of giving wrong days."""
+        try:
+            if not isinstance(name, str) or not name.strip() or name != name.strip():
+                raise ValueError
+            ZoneInfo(name)
+        except (ValueError, ZoneInfoNotFoundError, OSError):
+            raise ValueError("HOME_TIMEZONE must be an IANA time zone name, such as Europe/Istanbul.") from None
+        return name
+
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
 
     @field_validator("llm_local_url")
     @classmethod

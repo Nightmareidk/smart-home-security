@@ -81,7 +81,7 @@ def rule_answer(house: House, intent: Intent) -> str:
 
 
 def test_without_a_model_nothing_changes(house):
-    reply = ask(house, "how toasty is it in there", None)
+    reply = ask(house, "how balmy is it in there", None)
     assert (reply.ok, reply.text, reply.intent, reply.understood_by) == (False, UNKNOWN, "unknown", "rules")
 
 
@@ -116,8 +116,8 @@ def test_a_command_still_works_while_the_model_is_broken(house):
 
 def test_a_question_the_rules_do_not_know_goes_to_the_model(house):
     model = FakeModel(read("get_environment_status", "temperature"))
-    reply = ask(house, "  How toasty is it in there?  ", model)
-    assert model.questions == ["How toasty is it in there?"]
+    reply = ask(house, "  How balmy is it in there?  ", model)
+    assert model.questions == ["How balmy is it in there?"]
     assert (reply.ok, reply.intent, reply.understood_by) == (True, "ask_env", "local_model")
     assert reply.text == rule_answer(house, Intent("ask_env", reason="temperature"))
     assert "24.3" in reply.text
@@ -231,7 +231,7 @@ def test_an_unsupported_choice_says_what_jarvis_can_answer(house):
 @pytest.mark.parametrize("reason", ["busy", "starting", "timeout", "unreachable", "model_missing", "http_error", "invalid_output"])
 def test_when_the_model_fails_jarvis_says_so_and_makes_nothing_up(house, reason):
     before = house.everything()
-    reply = ask(house, "how toasty is it in there", FakeModel(error=reason))
+    reply = ask(house, "how balmy is it in there", FakeModel(error=reason))
     assert house.everything() == before
     assert (reply.ok, reply.intent, reply.understood_by) == (False, "unknown", "rules")
     assert reply.text == jarvis.MODEL_PROBLEMS[reason]
@@ -244,7 +244,7 @@ def test_an_unexpected_error_in_the_model_does_not_break_jarvis(house):
         async def choose(self, question):
             raise RuntimeError("boom")
 
-    reply = ask(house, "how toasty is it in there", Broken())
+    reply = ask(house, "how balmy is it in there", Broken())
     assert (reply.ok, reply.intent, reply.text) == (False, "unknown", jarvis.MODEL_PROBLEMS["error"])
 
 

@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 FAKE_KEY = "fake-browser-groq-key"  # cloud.mjs gives the server this; it is not a real key
 ANSWERS = {
     "how toasty is it in there": {"kind": "get_environment_status", "focus": "temperature"},
+    # Stage 2.3.6: the rules now understand "toasty", so the checks use "balmy" for a question that reaches the model
+    "how balmy is it in there": {"kind": "get_environment_status", "focus": "temperature"},
     "anything burning in there": {"kind": "get_fire_and_gas_status", "focus": "none"},
     "crank up the fan": {"kind": "action"},
     "i'd love the fan going a bit faster": {"kind": "action"},  # Stage 2.3.5: an order the rules do not see
@@ -22,6 +24,14 @@ ANSWERS = {
     "is it nice and comfy in there": {"kind": "ambiguous", "first": "room", "second": "summary"},
     "take your time and tell me about the house": {"kind": "get_house_summary", "focus": "none"},
     "think slowly about the house": {"kind": "get_house_summary", "focus": "none"},  # fast here: the local AI is the slow one
+    # Stage 2.3.6 (the same choices as fake_ollama.py)
+    "how damp is the bathroom": {"kind": "get_environment_status", "focus": "humidity"},
+    "is the lamp near the plants on": {"kind": "get_device_status", "focus": "growlight"},
+    "how was it in there back then": {"kind": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there yesterday, roughly": {"kind": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there yesterday, more or less": {"kind": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there long ago": {"kind": "history", "metric": "temperature", "period": "yesterday", "statistic": "average", "plant": "all", "compare": "none"},
+    "how was it in there earlier on": {"kind": "history", "metric": "temperature", "period": "unspecified", "statistic": "average", "plant": "all", "compare": "none"},
 }
 SLOW = {"take your time and tell me about the house": 3.0}  # seconds, to check that nothing else waits for it
 LIMITED = "use up the cloud limit"  # answered with a 429, as Groq does when the free limit is reached

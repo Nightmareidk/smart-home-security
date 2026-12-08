@@ -201,6 +201,8 @@ export interface JarvisReply {
   fallback?: { from: 'local'; reason: string };
   /** Only when JARVIS asks what was meant (intent "ambiguous", Stage 2.3.5): whole read-only questions it suggests. */
   suggestions?: string[];
+  /** Stage 2.3.6: what a question back asks for, when it is not two meanings: which period, or fewer things at once. */
+  asks?: 'period' | 'narrow';
 }
 
 /** JARVIS's intelligence modes (Stage 2.3.4). */

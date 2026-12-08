@@ -226,6 +226,8 @@ async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
         answer["fallback"] = {"from": "local", "reason": reply.fallback}
     if reply.suggestions:  # only when JARVIS asks what was meant: whole read-only questions, written by JARVIS
         answer["suggestions"] = list(reply.suggestions)
+    if reply.intent == "ambiguous" and reply.options in (("period",), ("narrow",)):
+        answer["asks"] = reply.options[0]  # Stage 2.3.6: which period, or fewer things at once (older apps ignore it)
     return answer
 
 

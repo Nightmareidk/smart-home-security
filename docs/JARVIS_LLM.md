@@ -13,6 +13,11 @@ two different things, such as "moisture" in the air), refuse secrets and orders 
 what was meant when a question is genuinely unclear ("Do you mean the humidity in the air or the soil moisture of your
 plants?"). See "How a sentence is handled" and "Accuracy (Stage 2.3.5)".
 
+Since Stage 2.3.6 JARVIS also answers about the **saved history** (averages, lowest and highest, trends, comparisons,
+alerts and door access events) and about **two things at once**. A model can choose a history request of fixed values or
+two read options; the server still reads the database, calculates and writes every word. Everything about it is in
+**`docs/JARVIS_HISTORY.md`**; this file has the parts that changed for the models.
+
 ## The four intelligence modes
 
 | Mode | What an unknown question, or a weak rule match, gets | Never |
@@ -108,15 +113,18 @@ text from the app, chat.py or the voice program (speech is turned into text firs
                                                        -> "I can only tell you the real readings ..."
      4. help; stories, poems, jokes, songs -> "Sorry, I cannot answer that ..." (the same words as a model's "unsupported")
         a question about the AI models themselves -> "... Settings shows whether the local and cloud AI are available"
-     5. the past or a trend ("yesterday", "rising", "average") -> "I only know the latest readings ...", as before
+     5. the past or a trend ("yesterday", "rising", "average") -> since Stage 2.3.6 the SAVED history (JARVIS_HISTORY.md):
+        an answer, "Which period do you mean?", or what is not saved. Never the reading now
         how NEW the data is ("is the sensor data up to date?") -> the connections and sensor ages (that is about now)
+        two clear questions ("is the door locked and security armed?") -> both answers (Stage 2.3.6)
      6. a STRONG match: one clear thing is named           -> the house tools -> jarvis_answers.py, no model
      7. clearly ambiguous ("how much moisture is there?", "is it on?") -> a question back, no model
      8. a WEAK match, or "unknown" -> the selected mode's model (below). In rules-only mode: a question back for a
         weak match ("Do you mean ... or ...?"), and "Sorry, I did not understand that" for an unknown one.
   -> intelligence.py: the mode decides which model gets ONLY the question and the fixed instructions
        local: Ollama | cloud: Groq (only if allowed and a key is set) | auto: Ollama, then maybe Groq once
-  -> the model chooses: one read-only tool and its focus, "action", "unsupported", or "ambiguous" with two options
+  -> the model chooses: one read-only tool and its focus, two read options (multi_read), a history request of fixed values,
+     "action", "unsupported", or "ambiguous" with two options
   -> llm.py checks the choice (anything else is refused)
   -> jarvis.py reads the house NOW with that tool, and jarvis_answers.py writes the answer (or the question back)
   -> {"ok", "reply", "intent", "understood_by": "rules" | "local_model" | "cloud_model", ["fallback"], ["suggestions"]}
@@ -167,10 +175,11 @@ question back, so older apps ignore it.
 
 ### Questions about the past, and about how new the data is
 
-JARVIS has no tool for history. A question about other times, changes or averages ("Has the humidity been rising
-today?", "What was the temperature yesterday?", "How often was the door opened this week?") is refused with "I only
-know the latest readings ... The Analytics screen in the app shows past sensor readings." It is never answered with the
-reading now. A question about how new the readings are ("When was the latest temperature reading received?", "Is the
+Until Stage 2.3.5 every question about the past was refused. **Since Stage 2.3.6 they are answered from the saved
+history** ("What was the average temperature yesterday?", "Has the humidity been rising today?"), JARVIS asks which
+period when none is said, and says honestly what is not saved ("How often was the door opened this week?": the lock and
+door openings are not recorded, and "this week" is not a supported period). See `docs/JARVIS_HISTORY.md`. A question about
+the past is never answered with the reading now, also when a model chooses a tool for now. A question about how new the readings are ("When was the latest temperature reading received?", "Is the
 sensor data up to date?") is about now, and is answered from the connections tool, which has every sensor's age.
 "Did I lock the front door?" is answered with the lock as last reported, with the time of that report. A history tool
 is planned for Stage 2.3.6.
@@ -224,8 +233,10 @@ where two tools are easily mixed up:
 | Is the data up to date, when sensors last sent | connectivity. That is about now, not history |
 | Status, overview, "anything I should know" | house summary |
 
-There is no sensor for the door being open or closed, no history and no "who is home" tool, so those are never
-answered as if they were.
+There is no sensor for the door being open or closed and no "who is home" tool, so those are never answered as if they
+were. Stage 2.3.6 added two choices that are not house tools: `multi_read` (two of the 22 option names: the clarification
+options and `mqtt`) and `history` (a metric, a period, a statistic, a plant and a comparison, all from fixed lists). Both
+are checked by the same `Choice` for both providers; see `docs/JARVIS_HISTORY.md`, "Checks on what a model says".
 
 ## Why a model can never act
 
@@ -266,8 +277,8 @@ reaches Groq, with exactly:
 - and your Groq key in the `Authorization` header.
 
 **Never sent:** sensor readings (temperature, humidity, soil, flame, gas), the door lock, security, alerts, camera
-pictures, faces, people, the database, earlier questions or answers, the server's API token, MQTT logins or any other
-setting. The house is read **after** the model has chosen, on the laptop. Tests check the request's body and headers,
+pictures, faces, people, the database, **saved history, query results, door access and alert history** (Stage 2.3.6),
+earlier questions or answers, the server's API token, MQTT logins or any other setting. The house is read **after** the model has chosen, on the laptop. Tests check the request's body and headers,
 also for a fallback.
 
 The permission is checked again **right before every cloud request**, including a fallback, so a question that started
@@ -347,6 +358,7 @@ $env:HOME_LLM_ENABLED = "false"
 | `HOME_LLM_AUTO_LOCAL_SECONDS` | 2.5 | Automatic mode: the local AI's share |
 | `HOME_LLM_AUTO_MIN_CLOUD_SECONDS` | 2 | Automatic mode: the least time worth giving the cloud |
 | `HOME_LLM_MODE_CHANGES_PER_MINUTE` | 10 | Mode changes from the app, for all apps together |
+| `HOME_TIMEZONE` | Europe/Istanbul | Stage 2.3.6: the house's IANA time zone for "today", "yesterday" and "this morning" in history answers |
 
 A missing key or an unavailable model never stops the server: the rules always work. Wrong values (an unknown mode, a
 time of 8 seconds or more) stop the server at start-up with the setting's name, never its value.
@@ -561,6 +573,12 @@ share of held-out questions that needed a model fell from 24% to 13%.
 During the automatic fallback in the integration run a fire scenario was started: the critical alert was there 2.78 s
 after the question (most of that is the scenario program starting), before the answer at 3.33 s.
 
+## Prompt changes (Stage 2.3.6)
+
+The history request and two reads were added to both prompts and schemas; the local prompt grew from about 1,032 to
+1,588 tokens and the cloud prompt from about 1,785 to 2,765. The measurements, the tried variants and why there is no
+example of two reads are in `docs/JARVIS_HISTORY.md`, "Schema, prompt and tokens".
+
 ## Prompt changes (Stage 2.3.5)
 
 Both models still get one shared text (`llm._system_prompt`); only the reply shape differs. Changes:
@@ -579,6 +597,13 @@ is still 2,048 tokens, and the output limit is unchanged.
 
 Two other wordings were tried on the development set and not kept: an example "is it dry" scored one more on the 84,
 but it is almost the same as a held-out question, so it would have made the held-out result look better than it is.
+
+## Accuracy (Stage 2.3.6)
+
+A new held-out set of 201 questions (frozen before any Stage 2.3.6 change) and the three earlier sets: see
+`docs/JARVIS_HISTORY.md`, "Evaluation". In short: the local pipeline 200 / 201 (HEAD before this stage: 84), 0 wrong
+confident interpretations; the old held-out set 155 / 157 (157 with the documented changes). The local model on its own
+got worse on questions about now (139 -> 130 of 157), because its prompt is longer.
 
 ## Accuracy (Stage 2.3.5)
 
@@ -803,10 +828,12 @@ The output says `"modified_since_frozen": false` while a set is unchanged since 
 - **Questions back have no memory yet.** The user asks again in full (Stage 2.3.7 plans follow-up questions).
 - **The local model asks back too rarely, and sometimes when it is not needed**: on the held-out set every correct
   question back came from the rules, and the real Qwen3 asks back about "How much moisture is in the air?".
-- **No history tool.** Trends and earlier readings are refused (Stage 2.3.6).
+- **History (Stage 2.3.6)** has its own limits: only saved readings, only the supported periods, no memory. See
+  `docs/JARVIS_HISTORY.md`, "Known limits".
 - **Automatic mode only falls back after technical problems.** A valid but wrong local answer, or a question back, is
   not sent on.
-- **One tool per question**, and **no memory** of earlier questions.
+- **At most two things per question** (Stage 2.3.6; more get a request to narrow the question), and **no memory** of
+  earlier questions.
 - **Either model makes mistakes** (see Accuracy). A mistake gives a true answer to a slightly different question.
 - **The guards use word patterns.** They now see orders at the start of a sentence and after "and", "then" or a full
   stop, and requests for secrets, before any model. Other wordings can still get past them ("I'd love the fan going a

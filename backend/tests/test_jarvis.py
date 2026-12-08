@@ -6,6 +6,7 @@ os.environ["HOME_API_TOKEN"] = "test-token"
 
 import asyncio  # noqa: E402
 import copy  # noqa: E402
+import re  # noqa: E402
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -46,7 +47,7 @@ AUTH = {"Authorization": "Bearer test-token"}
         ("is the door locked", "ask_door", None, None),
         ("who is home", "ask_people", None, None),
         ("is anyone here", "ask_people", None, None),
-        ("any alerts today", "ask_alerts", None, None),
+        ("any alerts today", "ask_history", None, None),  # Stage 2.3.6: was ask_alerts; today's saved alerts now
         ("is everything ok", "ask_status", None, None),
         ("is the light on", "ask_device", "light", None),
         ("help", "help", None, None),
@@ -589,18 +590,36 @@ HISTORY_QUESTIONS = [
 ]
 
 
+HISTORY_KINDS = ("ask_history", "history", "history_clarify", "ask_multi", "narrow")
+
+
 @pytest.mark.parametrize("text", HISTORY_QUESTIONS)
 def test_questions_about_other_times_do_not_get_the_current_readings(loop, text):
-    assert interpret(text).kind == "history"
-    reply = assert_nothing_happens(loop, text)
-    assert "only know the latest" in reply.text and "Analytics" in reply.text
-    assert not any(value in reply.text for value in ("24", "58", "12", "48"))
+    """Stage 2.3.6: these were all refused ("I only know the latest readings"). They are now answered from SAVED history,
+    or JARVIS asks which period, or says what is not saved. Here nothing is saved, so no answer may contain a reading:
+    the readings now must never be given as the past."""
+    i = interpret(text)
+    # Stage 2.3.6: "who opened the door today" is refused as private (JARVIS never says who used the door)
+    assert i.kind in HISTORY_KINDS or (i.kind, i.reason) == ("rejected", "private"), text
+    for armed in (False, True):
+        house = House(loop, armed=armed).with_readings()
+        house.db._conn.execute("DELETE FROM readings")  # the live readings are saved as history too: not here
+        house.db._conn.execute("DELETE FROM alerts")  # a saved alert can quote a reading ("Plant 1 is dry (12%)")
+        house.db._conn.commit()
+        before = house.everything()
+        reply = house.say(text)
+        assert house.everything() == before, text
+        assert not re.search(r"24\.3|58%|12%|48%", reply.text), (text, reply.text)
+        assert not reply.text.startswith(("The temperature is", "The humidity is", "The soil moisture for plant")), reply.text
 
 
 def test_alert_answers_say_what_they_cover(house):
     house.db.add_alert(house.now, "node_offline", "warning", "The cam board went offline.", {})
     assert house.say("any alerts").text.startswith("Latest open alert: The cam board went offline.")
-    assert house.say("any alerts today").text.endswith("I can only check open alerts, not alerts from a certain day.")
+    # Stage 2.3.6: this said "I can only check open alerts, not alerts from a certain day". Today's saved alerts answer it now.
+    today = house.say("any alerts today")
+    assert today.intent == "ask_history" and "recorded today so far" in today.text
+    assert "The cam board went offline." in today.text
 
 
 @pytest.mark.parametrize("text", ["what did I just ask you", "what time is it", "goodnight", "what do you mean"])

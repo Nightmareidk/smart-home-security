@@ -692,8 +692,9 @@ def test_natural_questions_are_understood_and_change_nothing(loop, kind, text):
 @pytest.mark.parametrize(
     "text,kind",
     [
-        ("was there a fire yesterday", "history"),
-        ("when was the last fire", "history"),
+        # Stage 2.3.6: these two were refused as "history". The saved fire alerts now answer them.
+        ("was there a fire yesterday", "ask_history"),
+        ("when was the last fire", "ask_history"),
         ("were the sensors online last night", "history"),
         ("when did the fan last turn on", "history"),
         ("did the sensors report yesterday", "history"),

@@ -21,7 +21,8 @@ const BOTH = {
 };
 const SECRET = 'I cannot share passwords, keys, tokens or settings. I have not done anything.';
 const UNSUPPORTED = 'Sorry, I cannot answer that. I can only tell you how things in the house are right now. Say help to hear what I can do.';
-const HISTORY = /^I only know the latest readings, so I cannot answer questions about other times/;
+// Stage 2.3.6: the past is answered from the saved history now (history.mjs); a question about it never gets the reading now.
+const NOW_READING = /^The (temperature|humidity) is /;
 const ACTION = /I have not done anything/;
 const MOISTURE_BACK = 'Do you mean the humidity in the air or the soil moisture of your plants? Try asking "What is the humidity?" or "How are my plants?"';
 const HUMIDITY = /^The humidity is \d+%\. It was last updated (just now|\d+ seconds? ago)\.$/;
@@ -67,23 +68,25 @@ export async function nluChecks(ctx) {
       }
     });
 
+    // Stage 2.3.6: "How much moisture is in the air?" was the weak example here. Moisture IN THE AIR is clearly the humidity,
+    // so the rules answer it now (N5); "How damp is the bathroom?" is still weak and takes its place.
     await check('N2 a weak keyword match goes to the local AI in local mode, and it chooses the humidity', async () => {
-      const r = await asks('How much moisture is in the air?', 1, 0);
+      const r = await asks('How damp is the bathroom?', 1, 0);
       assert(r.understood_by === 'local_model' && HUMIDITY.test(r.reply), JSON.stringify(r));
       await open('/jarvis');
-      await type('How much moisture is in the air?');
+      await type('How damp is the bathroom?');
       await see(/The humidity is \d+%\. It was last updated .*Understood by the local AI · facts from the house sensors/);
     });
 
     await check('N3 the same weak question goes only to the cloud in cloud mode', async () => {
       await put('cloud');
-      const r = await asks('How much moisture is in the air?', 0, 1);
+      const r = await asks('How damp is the bathroom?', 0, 1);
       assert(r.understood_by === 'cloud_model' && HUMIDITY.test(r.reply), JSON.stringify(r));
     });
 
     await check('N4 automatic mode still asks the ready local AI first for a weak question', async () => {
       await put('auto');
-      const r = await asks('How much moisture is in the air?', 1, 0);
+      const r = await asks('How damp is the bathroom?', 1, 0);
       assert(r.understood_by === 'local_model' && !r.fallback, JSON.stringify(r));
       await put('local');
     });
@@ -91,8 +94,8 @@ export async function nluChecks(ctx) {
     await check('N5 air humidity and soil moisture are told apart, and plain "moisture" gets a question back', async () => {
       const soil = await asks('What is the soil moisture?', 0, 0);
       assert(soil.understood_by === 'rules' && /soil moisture for plant 1/.test(soil.reply), soil.reply);
-      const air = await asks('How much moisture is in the air?', 1, 0);
-      assert(HUMIDITY.test(air.reply) && !/soil/.test(air.reply), air.reply);
+      const air = await asks('How much moisture is in the air?', 0, 0); // Stage 2.3.6: clear to the rules, no model
+      assert(air.understood_by === 'rules' && HUMIDITY.test(air.reply) && !/soil/.test(air.reply), air.reply);
       const which = await asks('How much moisture is there?', 0, 0);
       assert(which.intent === 'ambiguous' && which.reply === MOISTURE_BACK, JSON.stringify(which));
       assert(JSON.stringify(which.suggestions) === JSON.stringify(['What is the humidity?', 'How are my plants?']), JSON.stringify(which));
@@ -101,7 +104,9 @@ export async function nluChecks(ctx) {
     await check('N6 the plant lamp is the grow light, not the plants', async () => {
       const lamp = await asks('Is the plant lamp lit?', 0, 0);
       assert(lamp.intent === 'ask_device' && /grow light/.test(lamp.reply) && !/soil/.test(lamp.reply), JSON.stringify(lamp));
-      const unclear = await asks('Is the lamp for the plants on?', 1, 0); // a lamp and the plants: the model decides
+      const lampFor = await asks('Is the lamp for the plants on?', 0, 0); // Stage 2.3.6: a lamp FOR the plants is the grow light
+      assert(lampFor.understood_by === 'rules' && /grow light/.test(lampFor.reply), JSON.stringify(lampFor));
+      const unclear = await asks('Is the lamp near the plants on?', 1, 0); // a lamp and the plants: the model decides
       assert(unclear.understood_by === 'local_model' && /grow light/.test(unclear.reply), JSON.stringify(unclear));
       const plants = await asks('How are my plants?', 0, 0);
       assert(/soil moisture/.test(plants.reply), plants.reply);
@@ -128,10 +133,12 @@ export async function nluChecks(ctx) {
       }
     });
 
-    await check('N9 questions about the past are refused truthfully, never answered with the reading now', async () => {
+    // Stage 2.3.6: these were refused ("I only know the latest readings"). They are answered from the SAVED history now, by
+    // the rules, without a model, and never with the reading now (history.mjs checks the numbers).
+    await check('N9 questions about the past are answered from the saved history, never with the reading now', async () => {
       for (const text of ['Has the humidity been rising today?', 'What was the temperature yesterday?']) {
         const r = await asks(text, 0, 0);
-        assert(HISTORY.test(r.reply) && !/%|°C/.test(r.reply), `${text}: ${r.reply}`);
+        assert(r.understood_by === 'rules' && ['ask_history', 'history'].includes(r.intent) && !NOW_READING.test(r.reply), `${text}: ${r.reply}`);
       }
       const fresh = await asks('Is the sensor data up to date?', 0, 0); // how new the data is: that is about now
       assert(fresh.ok && /last updated/.test(fresh.reply), fresh.reply);
@@ -171,7 +178,7 @@ export async function nluChecks(ctx) {
 
     await check('N12 rules-only mode asks back instead of guessing, and asks no model', async () => {
       await put('rules');
-      const weak = await asks('How much moisture is in the air?', 0, 0);
+      const weak = await asks('How damp is the bathroom?', 0, 0); // Stage 2.3.6: was "How much moisture is in the air?" (N2)
       assert(weak.intent === 'ambiguous' && weak.reply === MOISTURE_BACK && weak.understood_by === 'rules', JSON.stringify(weak));
       const device = await asks('Is it on?', 0, 0);
       assert(device.intent === 'ambiguous' && device.reply.startsWith('Which device do you mean?') && device.suggestions.length === 3, JSON.stringify(device));
@@ -198,8 +205,9 @@ export async function nluChecks(ctx) {
     });
 
     await check('N15 a slow model thinking about a weak question does not hold up a fire alarm', async () => {
-      const slow = say('Ponder the moisture in the air'); // weak, so the local AI is asked; it takes 2 seconds
-      await until('the local AI to get the question', async () => (await localAsked()).slice(-1)[0] === 'Ponder the moisture in the air', 2000);
+      // Stage 2.3.6: was "Ponder the moisture in the air", which the rules now answer themselves (moisture in the air)
+      const slow = say('Ponder how damp the bathroom is'); // weak, so the local AI is asked; it takes 2 seconds
+      await until('the local AI to get the question', async () => (await localAsked()).slice(-1)[0] === 'Ponder how damp the bathroom is', 2000);
       beat({ flame: true, gas_level: 8 });
       let alarmFirst = false;
       await until('the critical fire alert', async () => {
@@ -222,20 +230,20 @@ export async function nluChecks(ctx) {
       await page.click('button', 'Use Cloud AI');
       await see('Saved. Jarvis now uses Cloud AI.');
       assert((await mode()).selected === 'cloud', 'not saved');
-      const r = await asks('Is the lamp for the plants on?', 0, 1);
+      const r = await asks('Is the lamp near the plants on?', 0, 1); // Stage 2.3.6: "for the plants" is clear now (N6)
       assert(r.understood_by === 'cloud_model', JSON.stringify(r));
       await page.click('radio', 'Built-in rules only');
       await see('Saved. Jarvis now uses Built-in rules only.');
-      const back = await asks('Is the lamp for the plants on?', 0, 0);
+      const back = await asks('Is the lamp near the plants on?', 0, 0);
       assert(back.intent === 'ambiguous' && /the light or the soil moisture of your plants/.test(back.reply), JSON.stringify(back));
       await put('local');
     });
 
     await check('N17 both models give word for word the same answer to the same weak question', async () => {
       await put('local');
-      const byLocal = await say('How much moisture is in the air?');
+      const byLocal = await say('How damp is the bathroom?'); // Stage 2.3.6: still weak (see N2)
       await put('cloud');
-      const byCloud = await say('How much moisture is in the air?');
+      const byCloud = await say('How damp is the bathroom?');
       await put('local');
       assert(byLocal.understood_by === 'local_model' && byCloud.understood_by === 'cloud_model', JSON.stringify([byLocal, byCloud]));
       assert(byLocal.reply === byCloud.reply && byLocal.intent === byCloud.intent, JSON.stringify([byLocal.reply, byCloud.reply]));

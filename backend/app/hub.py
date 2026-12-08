@@ -8,6 +8,7 @@ from typing import Any
 from .alarm import silence_problems
 from .config import Settings
 from .db import Database, valid_metric
+from .history import HistoryReader
 from .house_tools import HouseTools
 from .jarvis_answers import DEVICES
 from .models import ACTUATORS, ActuatorCommand, DoorCommand, LabResult
@@ -78,6 +79,8 @@ class Hub:
         self.rules = RuleEngine(settings, self.state)
         # Only what the tools need to read. They are not given the Hub or the database, which could change something.
         self.tools = HouseTools(self.state, settings, db.open_alert_summary, lambda: self.now())
+        # JARVIS's saved history (Stage 2.3.6): only a way to open a read-only connection, never the Hub or a write.
+        self.history = HistoryReader(db.reader, settings.zone(), settings.reading_store_interval)
         self.clients: set[Any] = set()  # websockets: anything with an async send_json
         self._state_sent_at = time.monotonic()  # a clock that never jumps
         self._mqtt_sent = self.state.mqtt

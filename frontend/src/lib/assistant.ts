@@ -87,8 +87,14 @@ export function understoodNote(reply: JarvisReply): string | null {
   const by = reply.understood_by === 'local_model' ? 'local' : reply.understood_by === 'cloud_model' ? 'cloud' : null;
   if (!by) return null;
   const why = by === 'cloud' && reply.fallback ? ` because the local AI ${FALLBACK_WHY[reply.fallback.reason] ?? 'could not answer'}` : '';
-  if (isQuestionBack(reply)) return `The ${by} AI found two possible meanings${why}`;
-  return reply.ok ? `Understood by the ${by} AI${why} · facts from the house sensors` : `Understood by the ${by} AI${why}`;
+  if (isQuestionBack(reply)) {
+    if (reply.asks === 'period') return `The ${by} AI asked which period you mean${why}`; // Stage 2.3.6
+    if (reply.asks === 'narrow') return `The ${by} AI found more than two questions${why}`;
+    return `The ${by} AI found two possible meanings${why}`;
+  }
+  if (!reply.ok) return `Understood by the ${by} AI${why}`;
+  // Stage 2.3.6: an answer about the past is worked out from the saved readings, not read from the sensors now.
+  return `Understood by the ${by} AI${why} · facts from ${reply.intent === 'ask_history' ? 'the saved history' : 'the house sensors'}`;
 }
 
 /** JARVIS asks what was meant instead of guessing (Stage 2.3.5). Not a failure, so it is not shown as one. */

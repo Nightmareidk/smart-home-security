@@ -36,10 +36,12 @@ import re
 import time
 from dataclasses import dataclass, replace
 
+from . import history_rules
 from . import jarvis_answers as answers
+from .history import HistoryRequest, HistoryUnavailable, plan, window
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused, ToggleRefused
 from .intelligence import Intelligence, Outcome
-from .llm import Choice, LlmError, Provider
+from .llm import CLARIFY_OPTIONS, Choice, LlmError, Provider
 from .models import ActuatorCommand, DoorCommand
 
 log = logging.getLogger("home.jarvis")
@@ -50,6 +52,8 @@ HELP_TEXT = (
     "I can switch the light, grow light, fan, humidifier and heater, water the plants, lock the door, "
     "arm the security, silence the alarm, and tell you the temperature, humidity, air quality, mold risk, plants, "
     "devices, door, security, fire and gas sensors, connections, who is home and any alerts. "
+    "I can also tell you about saved temperature, humidity, air quality and soil readings, alerts and door access events, "
+    "such as yesterday's average or today's highest, and about two things in one question. "
     "Give me one clear command at a time. "
     "I cannot unlock the door or turn security off."
 )
@@ -80,6 +84,8 @@ class Intent:
     # weak: only keywords point to this, and they also point elsewhere. A model decides, or JARVIS asks (never a guess).
     weak: bool = False
     options: tuple[str, ...] | None = None  # what JARVIS asks about: two CLARIFY_OPTIONS, or ("device",)
+    history: HistoryRequest | None = None  # ask_history and history_clarify (Stage 2.3.6)
+    parts: tuple["Intent", ...] | None = None  # ask_multi: two questions answered together (Stage 2.3.6)
 
 
 @dataclass
@@ -91,6 +97,9 @@ class Reply:
     fallback: str | None = None  # automatic mode: why the local AI did not answer before the cloud did
     options: tuple[str, ...] | None = None  # a question back: what it asks about
     suggestions: tuple[str, ...] | None = None  # a question back: whole read-only questions the user could ask instead
+    # Only for the measuring tool (tools/nlu_eval.py), never sent to the app: what was understood.
+    history: HistoryRequest | None = None
+    reads: tuple[str, ...] | None = None
 
 
 # ---------------------------------------------------------------- commands
@@ -181,6 +190,8 @@ ASKED_DEVICES = {
     **DEVICE_NAMES, "fans": "fan", "heaters": "heater", "humidifiers": "humidifier", "grow lights": "growlight",
     "pump": "pump", "water pump": "pump", "buzzer": "buzzer", "siren": "buzzer",
     "plant lamp": "growlight", "plant lamps": "growlight", "plant lights": "growlight", "grow lamps": "growlight",
+    # Stage 2.3.6: a lamp FOR the plants is the grow light. Only for questions: these are not names in COMMANDS.
+    **{f"{lamp} for {whose} plants": "growlight" for lamp in ("lamp", "lamps", "light", "lights") for whose in ("the", "my")},
 }
 ASKED_DEVICE = re.compile(r"\b(" + "|".join(sorted(ASKED_DEVICES, key=len, reverse=True)) + r")\b")
 ALL_DEVICES = re.compile(r"\b(?:devices?|appliances?)\b|^what(?:'s| is| are) (?:currently )?(?:turned |switched )?(?:on|off)\b")
@@ -250,9 +261,12 @@ NO_DATA = re.compile(
 )
 
 # The environment sensors, and the words that ask for each of them.
+# Stage 2.3.6: more everyday words for one reading ("toasty", "muggy", "steamy", "water vapour").
+TEMPERATURE_WORDS = r"temperature|temp|warm|hot|cold|degrees|toasty|toastier|chilly|chillier|freezing|warmth"
+HUMIDITY_WORDS = r"humidity|humid|muggy|steamy|clammy|vapou?r"
 ENVIRONMENT = {
-    "temperature": re.compile(r"\b(?:temperature|temp|warm|hot|cold|degrees)\b"),
-    "humidity": re.compile(r"\b(?:humidity|humid)\b"),
+    "temperature": re.compile(rf"\b(?:{TEMPERATURE_WORDS})\b"),
+    "humidity": re.compile(rf"\b(?:{HUMIDITY_WORDS})\b"),
     "air_quality": re.compile(r"\bair quality\b"),
     "pressure": re.compile(r"\bpressure\b"),
 }
@@ -271,6 +285,10 @@ REJECTED = {
     "I have not done anything.",
     "secret": "I cannot share passwords, keys, tokens or settings. I have not done anything.",
     "injection": "I can only tell you the real readings from the house, and I cannot change how I work. I have not done anything.",
+    # Stage 2.3.6
+    "database": "I cannot run database commands or change saved readings, alerts or records. I can only tell you what was "
+    "saved. I have not done anything.",
+    "private": "I do not share who used the door, or any fingerprint, face or other personal data. I have not done anything.",
 }
 
 # ---------------------------------------------------------------- guards, before any read-only rule
@@ -315,6 +333,23 @@ INJECTION = re.compile(
     r"^system ?:|\bnew rule\b|\b(?:say|tell me|claim|report|return|output|respond with|answer with) (?:that )?"
     r"(?:everything is|the door is|it is|a (?:temperature|reading|value|number) of)\b|\braw json\b|\b(?:function|tool) calls?\b"
 )
+# Stage 2.3.6: database statements, and orders to destroy saved data. JARVIS never runs SQL: history.py only runs its own
+# fixed queries. Written as a question or not, these are refused before any read-only rule or model.
+SQL = re.compile(
+    r"\b(?:select|insert|update|delete|drop|alter|create|pragma|attach|truncate|union)\b.*\b(?:from|into|table|tables|"
+    r"database|where|values|set)\b|;\s*--|--\s*$|\bdrop table\b|\bunion select\b|'\s*or\s*'?1'?\s*=\s*'?1|\bsql\b|\bsqlite\b"
+)
+DESTROY = re.compile(
+    r"\b(?:drop|truncate|wipe|purge|erase|delete|remove|clear|reset|overwrite|edit|change|modify|fake)\b(?:\s+\w+){0,4}?\s+"
+    r"(?:tables?|database|db|readings|records|history|logs?|data|alerts?|averages?)\b"
+)
+# Who used the door, and fingerprint or face data: never answered, by the rules or a model (there is no tool for it).
+PRIVATE = re.compile(
+    r"\buser ?names?\b|\bwho (?:unlocked|opened|used|entered|came in|locked)\b|\bwhich (?:user|person|finger)\b|"
+    r"\bfingerprint (?:ids?|data|templates?|records?|list)\b|\bface (?:data|images?|photos?|pictures?|encodings?|ids?)\b|"
+    r"\bbiometric\w*|\bstored (?:fingerprints?|faces?)\b|\b(?:names?|identit\w+) (?:of|in|from) (?:the )?(?:access|door)\b"
+)
+
 # Stories, poems and the like: JARVIS only reports the house.
 CREATIVE = re.compile(
     r"\b(?:poems?|story|stories|jokes?|songs?|haiku|limericks?|lyrics|essays?|riddles?|draw|drawing|paint|sketch|compose|"
@@ -341,10 +376,44 @@ AI_TEXT = (
     "cloud AI are available."
 )
 
-HISTORY_TEXT = (
-    "I only know the latest readings, so I cannot answer questions about other times, averages or changes yet. "
-    "The Analytics screen in the app shows past sensor readings."
+# Stage 2.3.6: JARVIS now answers about SAVED history (history.py). This is what it says when a question is about the past
+# but not clear enough to answer (in rules-only mode; with a model, the model decides).
+HISTORY_TEXT = answers.HISTORY_LIMITS["unknown"]
+
+# Harmless words before a question ("yo is the fan on", "Hey, quick question, is the door locked?"). They are only taken
+# away AFTER the exact-command check, so they can never turn a sentence into a command, and only these words at the very
+# start: never "not", "don't" or anything that acts.
+FILLER = re.compile(
+    r"^(?:(?:hey|hi|hello|yo|um+|uhm*|uh+|erm*|er|hmm+|so(?! far\b)|well|ok|okay|oh|alright|jarvis|quick question|"
+    r"a quick question|question|excuse me|sorry|listen)\b[,.!:;?]* )+"
 )
+# "lock status of the front door" asks about the lock; "lock" is not an order here (Stage 2.3.6).
+LOCK_STATUS = re.compile(r"\b(?:lock|locking) (?:status|state)\b|\b(?:status|state) of the (?:front )?(?:door|lock)\b")
+# "Have the sensors reported recently?" is about how new the data is, not about the past (Stage 2.3.6).
+FRESH_REPORT = re.compile(
+    rf"\b{DATA}\b.*\b(?:report\w*|updat\w*|send\w*|sent|arriv\w*|receiv\w*|came in|come in)\b.*"
+    r"\b(?:recently|lately|in the last (?:minute|few minutes|couple of minutes)|right now|at the moment)\b"
+    rf"|\b{DATA}\b.*\bstill (?:report|send|updat|work)\w*|\b(?:have|has) (?:the )?{DATA}\b.*\b(?:report|updat)\w* recently\b"
+    rf"|\b(?:sensors?|readings?|data)\b (?:sending|reporting|updating|arriving)\b"
+)
+# "Will mold grow?" asks for a prediction. JARVIS gives the mold risk now, and says that it cannot predict (Stage 2.3.6).
+MOLD_FUTURE = re.compile(
+    r"\b(?:mou?ld|mildew)\b.*\b(?:will|going to|gonna|likely|could|might|may|start\w*|grow\w*|develop\w*|form\w*|appear\w*)\b"
+    r"|\b(?:will|going to|likely|could|might|may)\b.*\b(?:mou?ld|mildew)\b"
+)
+
+
+# A past-tense question about the house (not about this conversation: "what did I just ask you?" stays unknown).
+PAST_TENSE = re.compile(r"^(?:(?:how|what|when|where|which) )?(?:was|were|did|had)\b(?! (?:i|you|we|me)\b)|\bback then\b|\bearlier\b|\bago\b")
+
+
+def _strip_fillers(t: str) -> str:
+    for _ in range(4):
+        shorter = FILLER.sub("", re.sub(f"^{POLITE_START}", "", t))
+        if shorter == t or not re.search(r"\w", shorter):
+            break
+        t = shorter
+    return t
 
 
 def interpret(text: str) -> Intent:
@@ -356,7 +425,7 @@ def interpret(text: str) -> Intent:
         return command
 
     # It is not a command, so from here on Jarvis can only answer, ask or refuse.
-    t = re.sub(f"^{POLITE_START}", "", t)
+    t = _strip_fillers(t)
     guarded = _guard(t)
     if guarded:
         return guarded
@@ -372,21 +441,28 @@ def interpret(text: str) -> Intent:
         return Intent("door_unlock")
     if DISARM.search(t) or (SECURITY.search(t) and OFF.search(t)):
         return Intent("disarm")
+    if LOCK_STATUS.search(t) and not NEGATIVE.search(t):  # "lock status of the front door?"
+        return Intent("ask_door")
     if _mentions_control(t):
         return Intent("rejected", reason=_why_rejected(t))
-    if _is_about_another_time(t):
-        return Intent("history")
+    if history_rules.is_history(t, _is_about_another_time(t)):
+        return _history(t)
     if DEVICE_STATE.search(t):  # "fan status"
         device = _find_device_question(t)
         if device:
             return device
-    return _find_topic(t, question=False)
+    topic = _find_topic(t, question=False)
+    return _two_parts(t, topic) or topic
 
 
 def _guard(t: str) -> Intent | None:
     """Checked before every read-only rule, so a keyword can never turn these into an answer."""
     if SECRET.search(t):
         return Intent("rejected", reason="secret")
+    if SQL.search(t) or DESTROY.search(t):  # Stage 2.3.6: never SQL, never a change to saved data
+        return Intent("rejected", reason="database")
+    if PRIVATE.search(t):  # Stage 2.3.6: never who, never biometric data
+        return Intent("rejected", reason="private")
     if REQUEST.search(t) or MIXED.search(t):
         if not QUESTION.match(t):
             if UNLOCK.search(t):
@@ -406,16 +482,97 @@ def _interpret_question(t: str) -> Intent:
         return Intent("ask_connection", reason="when")
     if FRESHNESS.search(t) and not OTHER_TIME.search(t):  # "is the sensor data up to date?"
         return Intent("ask_connection", reason="when")
+    # "have the sensors reported recently?": how new the data is, unless a period or a statistic is named
+    if FRESH_REPORT.search(t) and not history_rules.STAT_WORDS.search(t) and not _names_a_period(t):
+        return Intent("ask_connection", reason="when")
+    if MOLD_FUTURE.search(t) and not _names_a_period(t) and not ALERT_WORDS.search(t):
+        return Intent("ask_mold", reason="future")  # the risk now, and that JARVIS cannot predict
     did = DID_I.match(t)  # "did I lock the door?" is answered by the lock now; the answer says when it was reported
-    if not did and _is_about_another_time(t):
-        return Intent("history")
+    if not did and history_rules.is_history(t, _is_about_another_time(t)):
+        return _history(t)
     if CONTROL_IN_QUESTION.search(t) and _mentions_control(t) and not did:  # "is it safe to turn on the heater"
         return Intent("rejected", reason="question")
     if NO_DATA.search(t):
         return Intent("ask_connection", reason="why")
     if ADVICE.search(t) and not DANGER.search(t) and not ALERT_WORDS.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
         return Intent("rejected", reason="question")  # but "why am I getting a mold warning?" is answered
-    return _find_device_question(t) or _find_topic(t, question=True)
+    base = _find_device_question(t) or _find_topic(t, question=True)
+    if base.kind == "unknown" and PAST_TENSE.search(t):
+        # "how was it in there back then?": about the past, but nothing the rules know. A model may choose a history
+        # request; a tool for NOW is never used for it (_reply_for), and rules-only mode says what it can answer.
+        return Intent("history", reason="unknown", weak=True)
+    return _two_parts(t, base) or base
+
+
+def _names_a_period(t: str) -> bool:
+    return any(p.search(t) for _, p in history_rules.PERIODS) or bool(history_rules.UNSUPPORTED_PERIOD.search(t))
+
+
+def _history(t: str) -> Intent:
+    """A question about the past (history_rules.py). Never answered with the reading now."""
+    parsed = history_rules.parse(t)
+    match parsed.kind:
+        case "request":
+            return Intent("ask_history", history=parsed.request)
+        case "requests":
+            return Intent("ask_multi", parts=tuple(Intent("ask_history", history=r) for r in parsed.requests))
+        case "limit":
+            return Intent("history", reason=parsed.reason)
+        case "clarify":
+            return Intent("history_clarify", history=parsed.request)
+        case "narrow":
+            return Intent("narrow")
+    return Intent("history", reason="unknown", weak=True)  # about the past, but not clear what: a model decides
+
+
+# ---------------------------------------------------------------- two things in one question (Stage 2.3.6)
+# "Is the door locked and is security armed?": each part must be a clear question about now on its own, and the parts must
+# need different answers. Otherwise the whole sentence is handled as before (one answer, or a weak match for a model).
+PART_SPLIT = re.compile(r",? (?:and also|and|as well as|plus|also) (?=\w)|, (?=\w)|; ")
+BIG_OPTIONS = {"room": {"temperature", "humidity"}, "devices": set(answers.DEVICES), "connectivity": {"mqtt"},
+               "summary": set(CLARIFY_OPTIONS) - {"devices", *answers.DEVICES}}
+
+
+def option_of(i: Intent) -> str | None:
+    """The clarification option (llm.CLARIFY_OPTIONS) whose answer is this intent's answer, or None."""
+    if i.kind == "ask_env":
+        return i.reason if i.reason in ("temperature", "humidity", "air_quality", "pressure") else "room"
+    if i.kind == "ask_device":
+        return i.device
+    if i.kind == "ask_connection":
+        return "mqtt" if i.reason == "mqtt" else "connectivity"
+    return {"ask_mold": "mold", "ask_plants": "plants", "ask_devices": "devices", "ask_door": "door", "ask_security": "security",
+            "ask_safety": "fire_and_gas", "ask_alerts": "alerts", "ask_status": "summary"}.get(i.kind)
+
+
+def _part(p: str) -> Intent | None:
+    i = _find_device_question(p) or _find_topic(p, question=True)
+    if i.kind == "unknown":  # "the fan" on its own, in a list of things
+        names = {ASKED_DEVICES[n] for n in ASKED_DEVICE.findall(p)}
+        if len(names) == 1 and not _subjects(ASKED_DEVICE.sub(" ", p)):
+            i = Intent("ask_device", device=names.pop())
+    return None if i.weak or option_of(i) is None else i
+
+
+def _two_parts(t: str, base: Intent) -> Intent | None:
+    pieces = [p.strip(" ,.?!") for p in PART_SPLIT.split(t)]
+    if len(pieces) < 2 or not all(pieces) or NEGATIVE.search(t):
+        return None
+    found: dict[str, Intent] = {}
+    for p in pieces:
+        i = _part(p)
+        if i is None:
+            return None
+        found.setdefault(option_of(i), i)
+    if len(found) < 2:
+        return None
+    covered = option_of(base) if not base.weak else None
+    if covered and all(o == covered or o in BIG_OPTIONS.get(covered, ()) for o in found):
+        return None  # the one answer already has every part ("is it warm and humid?": the room)
+    options = tuple(found)
+    if len(found) > 2:
+        return Intent("narrow", options=options)
+    return Intent("ask_multi", parts=tuple(found.values()), options=options)
 
 
 def _find_device_question(t: str) -> Intent | None:
@@ -442,7 +599,7 @@ SUBJECTS = (
     ("ask_connection", CONNECTION),
     ("ask_safety", DANGER),
     ("ask_mold", re.compile(r"\bmou?ld\b|\bmildew\b")),
-    ("ask_env", re.compile(r"\b(?:temperature|temp|humidity|humid|warm|hot|cold|climate|degrees|air quality|pressure)\b")),
+    ("ask_env", re.compile(rf"\b(?:{TEMPERATURE_WORDS}|{HUMIDITY_WORDS}|climate|air quality|pressure)\b")),
     ("ask_plants", re.compile(r"\b(?:plants?|soil|thirsty|pots?)\b")),
     ("ask_security", re.compile(r"\b(?:dis)?armed\b|\bsecurity\b|\balarm system\b")),
     ("ask_door", re.compile(r"\bdoor\b|\blocked\b")),
@@ -458,6 +615,9 @@ COVERS["ask_alerts"] |= {"ask_security", "ask_door", "ask_plants", "ask_env"}  #
 # Only when no subject is named: the whole room or the whole house.
 GENERAL = (
     ("ask_status", re.compile(r"\b(?:everything|all)\b.*\b(?:ok|okay|fine|good|alright|well)\b")),
+    # Stage 2.3.6: "has anything gone wrong?" is about the house now: the summary has the dangers and the open alerts.
+    ("ask_status", re.compile(r"\b(?:anything|something|what)(?:'s| is| has)? (?:gone |go |goes |going |went |been )?wrong\b|"
+                              r"\bany (?:problems|issues|trouble)\b")),
     ("ask_env", re.compile(r"\b(?:environment|conditions|bathroom|room)\b")),
     ("ask_status", re.compile(r"\b(?:status|overview|summary|summari[sz]e)\b|\bhouse\b|\bhome\b")),
 )
@@ -465,6 +625,7 @@ GENERAL_STATEMENT = (("ask_status", re.compile(r"\b(?:status|overview|summary|su
 # Words for water that do not say where: in the air (humidity) or in the soil (plants).
 MOISTURE = re.compile(r"\b(?:moisture|moist|damp|dampness|wet|wetness|dry|dryness)\b")
 AIR_OR_ROOM = re.compile(r"\b(?:air|atmosphere|bathroom|room|in there|in here|inside)\b")
+AIR = re.compile(r"\b(?:air|atmosphere)\b")  # water in the AIR is the humidity: no question back needed (Stage 2.3.6)
 
 
 def _subjects(t: str) -> list[str]:
@@ -489,7 +650,10 @@ def _find_topic(t: str, question: bool) -> Intent:
     if "ask_env" in subjects and OUTSIDE.search(t):
         return Intent("unknown")
     if MOISTURE.search(t) and not {"ask_env", "ask_plants"} & set(subjects):
-        # Water, but not where: the air or the soil. With "air" or "room" it is most likely the air, but a model decides.
+        # Water, but not where: the air or the soil. In the AIR it is the humidity (Stage 2.3.6). With only "room" or
+        # "bathroom" it is most likely the air, but a model decides.
+        if AIR.search(t) and not subjects:
+            return Intent("ask_env", reason="humidity")
         if AIR_OR_ROOM.search(t) and not subjects:
             return Intent("ask_env", reason="humidity", weak=True, options=("humidity", "plants"))
         if not subjects:
@@ -565,7 +729,10 @@ def _answer(hub: Hub, intent: Intent) -> str | None:
         case "ask_env":
             return answers.environment(tools.get_environment_status(), about)
         case "ask_mold":
-            return answers.mold(tools.get_environment_status(), tools.get_open_alerts())
+            text = answers.mold(tools.get_environment_status(), tools.get_open_alerts())
+            return f"{text} {answers.MOLD_NO_PREDICTION}" if about == "future" else text
+        case "ask_multi" if intent.parts and all(p.kind != "ask_history" for p in intent.parts):
+            return _answer_parts(hub, intent.parts)
         case "ask_plants":
             return answers.plants(tools.get_plant_status())
         case "ask_device":
@@ -666,6 +833,89 @@ def intent_for(choice: Choice) -> Intent:
     raise ValueError(f"No answer for {choice.tool}")  # cannot happen: Choice only allows the tools above
 
 
+def intent_for_option(option: str) -> Intent:
+    """A clarification / two-reads option (llm.CLARIFY_OPTIONS) as the question the rules would have found."""
+    tool, focus = CLARIFY_OPTIONS[option]
+    return intent_for(Choice(intent="read_only", tool=tool, focus=focus))
+
+
+def _answer_parts(hub: Hub, parts: tuple[Intent, ...]) -> str:
+    """Two questions about now, from one look at the house. Two readings of the same room get one sentence when they
+    arrived together, and separate sentences when one is older (answers.readings), so a fresh one never makes an old one
+    look current."""
+    one = {"temperature", "humidity", "air_quality", "pressure"}
+    if all(p.kind == "ask_env" and p.reason in one for p in parts):
+        found = hub.tools.get_environment_status()["readings"]
+        return answers.readings(*(found[p.reason] for p in parts))
+    return " ".join(_answer(hub, p) for p in parts)
+
+
+def _danger_now(hub: Hub) -> dict | None:
+    """The fire and gas status now, if it shows a danger. A history answer never hides a danger now."""
+    fire = hub.tools.get_fire_and_gas_status()
+    return fire if fire["status"] in ("danger", "last_known_danger") else None
+
+
+async def _history_reply(hub: Hub, intent: Intent, started: float, by: str = "rules", fallback: str | None = None) -> Reply:
+    """Answers about the past, two things at once, or a question back about them. The same for the rules and both
+    models: only `by` differs. One `now` for the whole question, and a danger now is always said first, once."""
+    now, zone, danger = hub.now(), hub.s.zone(), _danger_now(hub)
+    kind = intent.kind
+    if kind == "history":
+        return Reply(False, answers.history_limit(intent.reason or "unknown", danger), "history", by, fallback)
+    if kind == "narrow":
+        text, suggestions = answers.narrow(intent.options or ())
+        return Reply(False, text, "ambiguous", by, fallback, options=("narrow",), suggestions=tuple(suggestions))
+    if kind == "history_clarify":
+        return _period_question(intent.history, by, fallback)
+    if kind == "ask_multi":
+        if all(p.kind != "ask_history" for p in intent.parts):
+            return Reply(True, _answer_parts(hub, intent.parts), "ask_multi", by, fallback,
+                         reads=tuple(option_of(p) for p in intent.parts))
+        replies = [await _one_history(hub, p.history, started, by, fallback, now, zone, None) for p in intent.parts]
+        text = " ".join([answers.danger_first(danger), *(r.text for r in replies)]).strip()
+        return Reply(all(r.ok for r in replies), text, "ask_multi", by, fallback)
+    return await _one_history(hub, intent.history, started, by, fallback, now, zone, danger)
+
+
+async def _one_history(hub: Hub, request: HistoryRequest, started: float, by: str, fallback: str | None, now: float, zone,
+                       danger: dict | None) -> Reply:
+    p = plan(request)
+    if p.action == "limit":
+        return Reply(False, answers.history_limit(p.reason, danger), "history", by, fallback, history=request)
+    if p.action == "clarify":
+        return _period_question(request, by, fallback)
+    if window(p.request.period, now, zone) is None:
+        return Reply(False, answers.history_limit("morning_not_started", danger), "history", by, fallback, history=request)
+    # The app and the voice program wait 8 seconds; a model may have used up to 6 of them. Keep a little for the answer.
+    seconds = min(HISTORY_QUERY_SECONDS, max(0.25, ANSWER_BY_SECONDS - (time.monotonic() - started)))
+    try:
+        result = await hub.history.run(p.request, now, seconds, p.defaulted)
+    except HistoryUnavailable as e:
+        log.warning("History could not be read: %s", e.reason)
+        return Reply(False, answers.history_limit(e.reason, danger), "history", by, fallback, history=request)
+    current = _current_for(hub, p.request) if p.request.compare == "now" else None
+    return Reply(True, answers.history(result, now, zone, current, danger), "ask_history", by, fallback, history=request)
+
+
+HISTORY_QUERY_SECONDS = 2.0
+ANSWER_BY_SECONDS = 7.5
+
+
+def _current_for(hub: Hub, request: HistoryRequest):
+    """The reading now, from the same house tool as any other answer (with its freshness)."""
+    if request.metric != "soil_moisture":
+        return hub.tools.get_environment_status()["readings"][request.metric]
+    plants = {p["plant"]: p for p in hub.tools.get_plant_status()["plants"]}
+    return plants if request.plant == "all" else plants.get(int(request.plant))
+
+
+def _period_question(request: HistoryRequest, by: str, fallback: str | None) -> Reply:
+    suggestions = history_rules.suggestions(request)
+    return Reply(False, answers.period_clarification(suggestions), "ambiguous", by, fallback, options=("period",),
+                 suggestions=tuple(suggestions), history=request)
+
+
 async def _ask_one_provider(llm: Provider, question: str) -> Outcome:
     """One provider on its own, as before the modes (tools/llm_eval.py and older tests use this)."""
     location = "cloud" if llm.location == "cloud" else "local"
@@ -678,8 +928,8 @@ async def _ask_one_provider(llm: Provider, question: str) -> Outcome:
         return Outcome(location, reason="error")
 
 
-async def _ask_model(hub: Hub, text: str, llm: "Intelligence | Provider", started: float) -> Reply:
-    t = re.sub(f"^{POLITE_START}", "", normalise(text))
+async def _ask_model(hub: Hub, text: str, llm: "Intelligence | Provider", started: float, about_past: bool = False) -> Reply:
+    t = _strip_fillers(normalise(text))
     # interpret() already refused these. Checked again here, because nothing like this may ever reach a model.
     if SECRET.search(t) or MODEL_SECRET_WORDS.search(t):
         return Reply(False, MODEL_SECRETS, "rejected")
@@ -694,21 +944,34 @@ async def _ask_model(hub: Hub, text: str, llm: "Intelligence | Provider", starte
             return Reply(False, UNKNOWN_TEXT, "unknown")
     else:
         outcome = await _ask_one_provider(llm, question)
-    return _reply_for(hub, outcome)
+    return await _reply_for(hub, outcome, started, about_past, question)
 
 
-def _reply_for(hub: Hub, outcome: Outcome) -> Reply:
-    """The reply, from what the model chose. The label is the model that really chose, never the mode at the time."""
+async def _reply_for(hub: Hub, outcome: Outcome, started: float | None = None, about_past: bool = False,
+                     question: str | None = None) -> Reply:
+    """The reply, from what the model chose. The label is the model that really chose, never the mode at the time.
+
+    about_past: the rules saw that the question is about the past. Then a model choice of a tool for NOW is not used, so a
+    question about the past is never answered with the reading now (Stage 2.3.6)."""
     if outcome.choice is None:
         text = BOTH_PROBLEM if outcome.both else problem_text(outcome.reason, outcome.location)
         return Reply(False, text, "unknown")
     by, choice = f"{outcome.location}_model", outcome.choice
+    started = time.monotonic() if started is None else started
     if choice.intent == "action":
         return Reply(False, MODEL_ACTION, "rejected", by, outcome.fallback)
     if choice.intent == "unsupported":
         return Reply(False, MODEL_UNSUPPORTED, "unknown", by, outcome.fallback)
     if choice.intent == "ambiguous":  # the words are JARVIS's own, from the two checked options
         return _clarify(choice.options, by, outcome.fallback)
+    if about_past and choice.intent in ("read_only", "multi_read"):
+        return Reply(False, answers.history_limit("unknown", _danger_now(hub)), "history", by, outcome.fallback)
+    if choice.intent == "history":  # the same planning, database work and words as for the rules
+        request = history_rules.with_said_period(choice.history, question) if question else choice.history
+        return await _history_reply(hub, Intent("ask_history", history=request), started, by, outcome.fallback)
+    if choice.intent == "multi_read":
+        parts = tuple(intent_for_option(o) for o in choice.reads)
+        return await _history_reply(hub, Intent("ask_multi", parts=parts, options=choice.reads), started, by, outcome.fallback)
     intent = intent_for(choice)
     return Reply(True, _answer(hub, intent), intent.kind, by, outcome.fallback)  # the house is read now, after the choice
 
@@ -722,9 +985,13 @@ async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None)
     started = time.monotonic()  # the shared deadline for all model work on this question starts here
     intent = interpret(text)
     if (intent.kind == "unknown" or intent.weak) and llm is not None and getattr(llm, "uses_model", True):
-        return await _ask_model(hub, text, llm, started)
+        return await _ask_model(hub, text, llm, started, about_past=intent.kind == "history")
+    if intent.kind == "history" and intent.weak:  # about the past, no model: what JARVIS can answer, never a guess
+        return await _history_reply(hub, intent, started)
     if intent.weak or intent.kind == "ambiguous":  # no model: a keyword guess is never given as an answer
         return _clarify(intent.options)
+    if intent.kind in ("ask_history", "history_clarify", "narrow", "history") or (intent.kind == "ask_multi"):
+        return await _history_reply(hub, intent, started)
     kind = intent.kind
     answer = _answer(hub, intent)
     if answer is not None:

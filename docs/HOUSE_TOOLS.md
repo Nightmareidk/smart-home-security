@@ -366,3 +366,11 @@ action.
 If a later version gives results to a model, two things need to be decided first. Alert messages can contain text from
 a board (such as its name), so someone could try to give the model instructions with them. Leave out `message`. Also
 decide which house data is allowed to leave the laptop.
+
+## History (Stage 2.3.6)
+
+The tools above are about **now**. The saved history is read by `backend/app/history.py`, which has the same rules: it
+only reads (a read-only connection with `query_only`, and only its own fixed SELECT statements), nothing missing is made
+up, and a model only gives it fixed values, never SQL. It works in a worker thread with a time limit, so it never holds up
+the house or an alarm. A danger now is always said before any answer about the past. Everything about it is in
+`docs/JARVIS_HISTORY.md`.

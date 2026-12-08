@@ -72,19 +72,19 @@ export async function modeChecks(ctx) {
       await open('/jarvis');
       await see('Mode: Cloud AI');
       const [localBefore] = await counts();
-      await type('How toasty is it in there?');
+      await type('How balmy is it in there?');
       await see(/The temperature is 24\.1°C\. It was last updated (just now|\d seconds? ago)\. Understood by the cloud AI · facts from the house sensors/);
       const [localAfter, cloudAfter] = await counts();
       assert(localAfter === localBefore && cloudAfter === cloudBefore + 1, `local ${localBefore}->${localAfter}, cloud ${cloudBefore}->${cloudAfter}`);
     });
 
     await check('I11 cloud back to local, and both give word for word the same answer', async () => {
-      const byCloud = await say('how toasty is it in there');
+      const byCloud = await say('how balmy is it in there');
       await open('/settings');
       await see(/Cloud AI Selected/);
       await choose('Local AI'); // no privacy text: nothing leaves the laptop
       const [, cloudBefore] = await counts();
-      const byLocal = await say('how toasty is it in there');
+      const byLocal = await say('how balmy is it in there');
       assert(byCloud.understood_by === 'cloud_model' && byLocal.understood_by === 'local_model', JSON.stringify([byCloud, byLocal]));
       assert(TOASTY.test(byLocal.reply) && byLocal.reply === byCloud.reply && byLocal.intent === byCloud.intent, JSON.stringify([byCloud.reply, byLocal.reply]));
       assert((await counts())[1] === cloudBefore, 'local mode asked the cloud');
@@ -95,7 +95,7 @@ export async function modeChecks(ctx) {
       await open('/jarvis');
       await see('Mode: Automatic · local first, cloud fallback permitted');
       const [localBefore, cloudBefore] = await counts();
-      const r = await say('how toasty is it in there');
+      const r = await say('how balmy is it in there');
       assert(r.understood_by === 'local_model' && !r.fallback && TOASTY.test(r.reply), JSON.stringify(r));
       const [localAfter, cloudAfter] = await counts();
       assert(localAfter === localBefore + 1 && cloudAfter === cloudBefore, `local +${localAfter - localBefore}, cloud +${cloudAfter - cloudBefore}`);
@@ -140,14 +140,14 @@ export async function modeChecks(ctx) {
       await normal();
       await open('/jarvis');
       await see('Mode: Local AI');
-      await type('How toasty is it in there?');
+      await type('How balmy is it in there?');
       await see(/Understood by the local AI · facts from the house sensors/);
       await page.click('button', 'Jarvis intelligence. Mode: Local AI. Change in Settings');
       await see(/Jarvis intelligence.*Local AI Selected/i);
       await choose('Cloud AI', { confirm: true });
       await page.click('button', 'Close');
       await see('Mode: Cloud AI');
-      await type('How toasty is it in there?');
+      await type('How balmy is it in there?');
       await see(/Understood by the cloud AI · facts from the house sensors/);
       assert((await notes('Understood by the local AI')) === 1 && (await notes('Understood by the cloud AI')) === 1, 'an earlier answer was labelled again');
       const replies = await page.eval(`document.body.innerText.split('The temperature is 24.1°C').length - 1`);
@@ -161,7 +161,7 @@ export async function modeChecks(ctx) {
       assert(limited.reply.startsWith('Sorry, I did not understand that, and the cloud AI usage limit has been reached'), limited.reply);
       const [, cloudBefore] = await counts();
       for (const m of ['local', 'rules', 'auto', 'cloud']) assert((await put({ mode: m })).status === 200, m);
-      const again = await say('how toasty is it in there');
+      const again = await say('how balmy is it in there');
       assert(again.reply === limited.reply, again.reply);
       const info = await mode();
       assert(info.providers.cloud.problem === 'rate_limited' && info.providers.cloud.usage.rate_limited >= 2, JSON.stringify(info.providers.cloud));
@@ -176,7 +176,7 @@ export async function modeChecks(ctx) {
       await open('/jarvis');
       await see('Mode: Built-in rules only');
       const before = await counts();
-      const r = await say('how toasty is it in there');
+      const r = await say('how balmy is it in there');
       assert(r.reply === UNKNOWN && r.understood_by === 'rules', JSON.stringify(r));
       commands().length = 0;
       await type('Turn on the fan');
@@ -198,7 +198,7 @@ export async function modeChecks(ctx) {
       await say('use up the cloud limit'); // the pretend Groq answers 429: the cloud waits 2 minutes
       await put({ mode: 'auto' });
       await stop('fake-ollama');
-      const both = await say('how toasty is it in there');
+      const both = await say('how balmy is it in there');
       assert(both.reply.startsWith('Sorry, I did not understand that, and neither the local AI nor the cloud AI could answer right now'), both.reply);
       assert(!/°C/.test(both.reply), 'it guessed a reading');
       commands().length = 0;
@@ -210,7 +210,7 @@ export async function modeChecks(ctx) {
       let back = null;
       await until('the local AI to answer again', async () => {
         await sleep(1900); // it is checked again in the background, at most every 15 seconds
-        const r = await say('how toasty is it in there');
+        const r = await say('how balmy is it in there');
         if (r.understood_by === 'local_model') back = r;
         return back !== null;
       }, 45_000);
@@ -224,7 +224,7 @@ export async function modeChecks(ctx) {
       await see('Mode: Automatic · local only, cloud fallback disabled');
       await stop('fake-ollama');
       const cloudBefore = (await cloudAsked()).length;
-      const r = await say('how toasty is it in there');
+      const r = await say('how balmy is it in there');
       assert(r.reply.startsWith('Sorry, I did not understand that, and the local AI is not available right now'), r.reply);
       assert((await cloudAsked()).length === cloudBefore, 'the cloud was asked without fallback permission');
       const refused = await put({ mode: 'auto', auto_cloud_fallback_allowed: true });
