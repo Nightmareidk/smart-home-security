@@ -8,7 +8,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .config import Settings
 from .db import Database
@@ -17,7 +17,8 @@ from . import analytics, jarvis
 from .conversation import IDLE_SECONDS, Conversations
 from .alarm import silence_problems
 from .intelligence import MODE_KEY, Intelligence, ModeNotSaved, ModeRefused, make_intelligence, mode_info
-from .models import ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisModeRequest, JarvisRequest, LabResult, SilenceCommand
+from .models import (CONVERSATION_ID_OR_NEW, ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisModeRequest, JarvisRequest,
+                     LabResult, SilenceCommand)
 from .mqtt import MqttBridge
 from .version import __version__
 
@@ -226,7 +227,13 @@ async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
     # question is on its own, exactly as before (older apps, scripts).
     memory = _conversations(request).open(req.conversation) if req.conversation is not None else None
     reply = await jarvis.run(hub, req.text, request.app.state.llm, memory)
+    return _reply_json(reply, memory)
+
+
+def _reply_json(reply: jarvis.Reply, memory) -> dict:
     answer = {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
+    if reply.command:  # Stage 2.3.8: a command was sent: "confirmed" by the board, "pending" or "failed"
+        answer["command_status"] = reply.command
     if memory is not None:
         answer["conversation"] = memory.id  # send this with the next question of the same conversation
         if reply.followup:
@@ -238,6 +245,91 @@ async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
     if reply.intent == "ambiguous" and reply.options in (("period",), ("narrow",)):
         answer["asks"] = reply.options[0]  # Stage 2.3.6: which period, or fewer things at once (older apps ignore it)
     return answer
+
+
+# ---- Stage 2.4: speaking to JARVIS from the phone --------------------------------------------------------------
+# The phone records (push to talk), and sends the recording here with the token. The laptop's speech service
+# (ai/jarvis/speech_service.py, 127.0.0.1 only, the models loaded once) turns it into words; the words go through the SAME
+# jarvis.run as typed text (every guard, command rule and the conversation's memory); the reply is spoken by Piper and
+# kept in memory for VOICE_AUDIO_SECONDS so the phone can play it. Nothing is saved: no recording, no words, no reply audio.
+VOICE_MAX_BYTES = 2_000_000
+VOICE_AUDIO_SECONDS = 120.0
+VOICE_AUDIO_KEPT = 20
+VOICE_NOT_CAUGHT = "Sorry, I did not catch that. Please try again."
+VOICE_PHANTOMS = {"", "you", "thank you", "thanks", "thank you for watching", "thanks for watching", "bye"}  # Whisper on silence
+_voice_audio: "dict[str, tuple[float, bytes]]" = {}
+
+
+async def _speech(path: str, body: bytes | dict) -> "httpx.Response":
+    import httpx
+
+    async with httpx.AsyncClient(base_url=settings.speech_url, timeout=20.0) as client:
+        kwargs = {"json": body} if isinstance(body, dict) else {"content": body}
+        return await client.post(path, headers={"Authorization": f"Bearer {settings.api_token}"}, **kwargs)
+
+
+@app.post("/api/jarvis/voice", dependencies=[Auth])
+async def ask_jarvis_by_voice(request: Request, hub: HubDep,
+                              conversation: Annotated[str | None, Query(pattern=CONVERSATION_ID_OR_NEW)] = None):
+    """The body is the recording (m4a, webm or wav), at most VOICE_MAX_BYTES and 15 seconds. The answer is the same as for
+    typed text, plus what was heard ("heard") and where to fetch the spoken reply ("audio", or null)."""
+    declared = int(request.headers.get("content-length") or 0)
+    if declared > VOICE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="The recording is too large.")
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > VOICE_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="The recording is too large.")
+    if not data:
+        raise HTTPException(status_code=422, detail="The recording is empty.")
+    try:
+        heard = await _speech("/transcribe", bytes(data))
+    except Exception:
+        raise HTTPException(status_code=503, detail="Speaking to JARVIS from the phone is not available: the laptop's "
+                                                    "speech service is not running (ai/jarvis/speech_service.py).") from None
+    finally:
+        data.clear()
+    if heard.status_code != 200:
+        detail = heard.json().get("detail", "The recording could not be read.") if heard.headers.get("content-type", "").startswith("application/json") else "The recording could not be read."
+        raise HTTPException(status_code=422, detail=detail)
+    text = " ".join(str(heard.json().get("text", "")).split())[:200]
+    memory = _conversations(request).open(conversation) if conversation is not None else None
+    if text.lower().strip(" .,!?") in VOICE_PHANTOMS:
+        answer = {"ok": False, "reply": VOICE_NOT_CAUGHT, "intent": "not_heard", "understood_by": "rules"}
+        if memory is not None:
+            answer["conversation"] = memory.id
+    else:
+        answer = _reply_json(await jarvis.run(hub, text, request.app.state.llm, memory), memory)
+    answer["heard"] = text
+    answer["audio"] = await _spoken(answer["reply"])
+    return answer
+
+
+async def _spoken(text: str) -> str | None:
+    """Piper's reply, kept in memory for a short while under a random name; None if it could not be made."""
+    now = time.monotonic()
+    for key in [k for k, (at, _) in _voice_audio.items() if now - at > VOICE_AUDIO_SECONDS]:
+        _voice_audio.pop(key, None)
+    try:
+        r = await _speech("/speak", {"text": text})
+    except Exception:
+        return None
+    if r.status_code != 200:
+        return None
+    while len(_voice_audio) >= VOICE_AUDIO_KEPT:
+        _voice_audio.pop(next(iter(_voice_audio)))
+    key = secrets.token_urlsafe(16)
+    _voice_audio[key] = (now, r.content)
+    return f"/api/jarvis/voice/audio/{key}"
+
+
+@app.get("/api/jarvis/voice/audio/{key}", dependencies=[Auth])
+async def voice_audio(key: str):
+    found = _voice_audio.get(key)
+    if found is None or time.monotonic() - found[0] > VOICE_AUDIO_SECONDS:
+        raise HTTPException(status_code=404, detail="This spoken reply is gone.")
+    return Response(content=found[1], media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 def _conversations(request: Request) -> Conversations:

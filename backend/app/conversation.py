@@ -27,7 +27,9 @@ from dataclasses import dataclass
 
 from .history import HistoryRequest
 from .llm import CLARIFY_OPTIONS
-from .models import CONVERSATION_ID_OR_NEW
+from .models import ACTUATORS, CONVERSATION_ID_OR_NEW
+
+PROPOSABLE = ("actuator", "water", "door_lock")  # never unlocking, disarming or silencing (jarvis.PROPOSABLE)
 
 ID_OR_NEW = re.compile(CONVERSATION_ID_OR_NEW)  # what the API accepts (models.JarvisRequest)
 
@@ -46,6 +48,10 @@ class Context:
     history: HistoryRequest | None = None
     options: tuple[str, ...] | None = None
     period_for: HistoryRequest | None = None
+    # Stage 2.3.8: a command JARVIS asked to confirm ("Do you want me to turn on the fan? Say yes"): (kind, device, on),
+    # and when it was asked. Only the next message of this conversation can confirm it, once, within 30 seconds.
+    proposal: tuple | None = None
+    proposed_at: float = 0.0
 
     def __post_init__(self):
         if self.read is not None and self.read not in READS:
@@ -54,6 +60,10 @@ class Context:
             raise ValueError("not a checked history request")
         if self.period_for is not None and (not isinstance(self.period_for, HistoryRequest) or self.period_for.period != "unspecified"):
             raise ValueError("not a request that waits for its period")
+        if self.proposal is not None and not (
+                len(self.proposal) == 3 and self.proposal[0] in PROPOSABLE
+                and (self.proposal[1] is None or self.proposal[1] in ACTUATORS) and self.proposal[2] in (True, False, None)):
+            raise ValueError("not a command that can be proposed")
         if self.options is not None and self.options != ("device",) and not (
                 len(self.options) == 2 and all(o in CLARIFY_OPTIONS for o in self.options)):
             raise ValueError("not a question back")
@@ -70,8 +80,9 @@ class Memory:
     """One conversation. Questions in it may overlap (two taps, or a slow model): each one notes its turn when it starts,
     and only the newest question may change what is remembered, so an older, slower one can never overwrite it."""
 
-    def __init__(self, conversation_id: str, now: float, renewed: bool = False):
+    def __init__(self, conversation_id: str, now: float, renewed: bool = False, clock: Callable[[], float] = time.monotonic):
         self.id = conversation_id
+        self.clock = clock
         self.used = now
         self.renewed = renewed  # the app sent an id this server does not know (forgotten, restarted, or another server)
         self.context = EMPTY
@@ -100,7 +111,7 @@ class Conversations:
         self._forget_idle(now)
         memory = self._all.get(wanted) if wanted != NEW and ID.match(wanted or "") else None
         if memory is None:
-            memory = Memory(self._new_id(), now, renewed=wanted != NEW)
+            memory = Memory(self._new_id(), now, renewed=wanted != NEW, clock=self.clock)
             self._all[memory.id] = memory
             while len(self._all) > self.capacity:
                 self._all.popitem(last=False)

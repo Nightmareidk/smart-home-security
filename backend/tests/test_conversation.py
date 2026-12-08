@@ -521,7 +521,8 @@ def test_a_wish_to_change_something_is_never_answered_from_memory(house, wish):
     before = house.everything()
     reply = chat.say(wish)
     assert not reply.ok and not reply.followup and reply.read is None and house.everything() == before
-    assert reply.intent == "rejected" and lo.questions in ([wish], [])  # the model refused it, or the rules did
+    # the model refused it, or the rules did; since Stage 2.3.8 a clear wish ("the fan should be on") is asked back
+    assert reply.intent in ("rejected", "propose") and lo.questions in ([wish], [])
 
 
 @pytest.mark.parametrize("text", ["and make the fan faster", "and boost the heater", "also please increase the humidity"])

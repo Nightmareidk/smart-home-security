@@ -37,6 +37,10 @@ class Settings(BaseSettings):
 
     db_path: str = "data/home.db"
     reading_store_interval: float = 10.0
+    # Stage 2.3.8: how long JARVIS waits for a board's own report after a command before saying it is not confirmed yet
+    jarvis_confirm_seconds: Annotated[float, Field(ge=0, le=5)] = 3.0
+    # Stage 2.4: the laptop's speech service for the phone's microphone (ai/jarvis/speech_service.py, 127.0.0.1 only)
+    speech_url: str = "http://127.0.0.1:8765"
 
     # A sensor reading older than this is not given as the current one. The boards should send one every 2 to 10
     # seconds (docs/CONTRACT.md). 60 is a first choice: the hardware team still has to confirm it.

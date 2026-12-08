@@ -21,8 +21,14 @@ intelligence mode chosen in the app (local, cloud, automatic or rules), and ther
 cloud mode, or when automatic mode is allowed to use the cloud, the words you said (as text, never the recording) can
 be sent to Groq. Either way it answers within the 8 seconds that `server.py` waits. When a question could mean two
 things, the server's reply is a question back ("Do you mean the humidity in the air or the soil moisture of your
-plants? Try asking ..."), which is read out like any reply; just ask again in full (there is no memory of the last
-question yet). The suggested questions are only shown in the app.
+plants? Try asking ..."), which is read out like any reply. Since Stage 2.3.7 a short answer is enough ("the soil"),
+and follow-ups work ("And yesterday?"): the voice program has its own conversation with the server, separate from the
+app's. Since Stage 2.3.8, a wish such as "I want the heater on" is asked back first; only "yes" carries it out
+(`docs/JARVIS_COMMANDS.md`). The suggested questions are only shown in the app.
+
+**Speaking from the phone (Stage 2.4):** the app's Talk button uses this laptop's Whisper and Piper through
+`speech_service.py` (start it in its own window; see `docs/DEMO_GUIDE.md`). It is separate from `voice.py`, and both can
+run at the same time.
 
 Everything runs **on this laptop**. Nothing is recorded or kept: until it hears the wake word, the microphone sound
 is thrown away straight away.
@@ -44,17 +50,17 @@ Windows sometimes chooses a virtual device (for example "Steam Streaming") that 
 .venv\Scripts\python -m sounddevice
 ```
 
-Then use the numbers of your real microphone and speakers (on this laptop: microphone 2, speakers 5):
+Then use the numbers of your real microphone and speakers (on this laptop the defaults work: microphone 1, speakers 3):
 
 ```bash
-.venv\Scripts\python voice.py --mic 2 --speaker 5
+.venv\Scripts\python voice.py --mic 1 --speaker 3
 ```
 
 ## Run it
 
 ```bash
 set HOME_API_TOKEN=your-token                   # the same token as the server
-.venv\Scripts\python voice.py --mic 2 --speaker 5                 # listens for "Hey Jarvis"
+.venv\Scripts\python voice.py --mic 1 --speaker 3                 # listens for "Hey Jarvis"
 .venv\Scripts\python voice.py --push-to-talk --mic 2 --speaker 5  # press Enter, then speak (no wake word)
 .venv\Scripts\python voice.py --file command.wav --no-speak       # understand one recording
 .venv\Scripts\python voice.py --say "Hello" --speaker 5           # just speak

@@ -183,6 +183,26 @@ export async function memoryChecks(ctx) {
       const [body] = await sent();
       assert(body && !('conversation' in body) && body.text === 'Is the fan on?', JSON.stringify(body));
     });
+
+    await check('T8 the Talk button records with the (pretend) microphone, sends it, and says so when the laptop cannot hear', async () => {
+      // Stage 2.4. The browser's pretend microphone plays a tone; the test server has no speech service, so the honest
+      // answer is that speaking is not available. The real speech service is tested in ai/jarvis/tests.
+      await open('/jarvis');
+      await see('New conversation');
+      await page.click('button', 'Speak to Jarvis');
+      await see('Listening… press Stop when you are done.');
+      await sleep(1200);
+      await page.click('button', 'Stop and send what you said');
+      await see(/Speaking to JARVIS from the phone is not available: the laptop's speech service is not running/);
+      const problems = (await problemsOnPage()).filter((x) => /Talk|Stop/.test(x));
+      assert(problems.length === 0, JSON.stringify(problems));
+      await page.size(320, 800);
+      try {
+        assert(!(await page.eval('document.documentElement.scrollWidth > innerWidth')), 'the page scrolls sideways with the Talk button');
+      } finally {
+        await page.size(390, 844);
+      }
+    });
   } finally {
     await stop('fake-ollama');
     await stop('fake-groq');

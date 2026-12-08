@@ -906,3 +906,13 @@ def context_action(device: str | None, on: bool | None) -> str:
     else:
         example = '"turn off the fan" or "lock the door"'
     return CONTEXT_ACTION.format(example=example)
+
+
+# ---------------------------------------------------------------- commands to confirm (Stage 2.3.8, docs/JARVIS_COMMANDS.md)
+NOTHING_TO_CONFIRM = "There is nothing waiting for a yes or no, so I have not done anything."
+PROPOSAL_CANCELLED = "Okay, I have not done anything."
+PROPOSAL_EXPIRED = "That request was more than 30 seconds ago, so I have not done anything. Please say the command again."
+
+
+def proposal_question(why: str, action: str, exact: str, seconds: float) -> str:
+    return f'{why}Do you want me to {action}? Say "yes" within {int(seconds)} seconds to confirm, or "no".'

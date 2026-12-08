@@ -27,6 +27,8 @@ export class ApiError extends Error {
 }
 
 const TIMEOUT_MS = 8000;
+// Stage 2.4: a spoken question also waits for the laptop's Whisper and Piper (about 3 to 5 seconds more).
+const VOICE_TIMEOUT_MS = 20000;
 
 export function cleanBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -35,9 +37,9 @@ export function cleanBaseUrl(url: string): string {
 export function createApi(baseUrl: string, token: string) {
   const base = cleanBaseUrl(baseUrl);
 
-  async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async function request<T>(path: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetch(base + path, {
         ...init,
@@ -45,6 +47,7 @@ export function createApi(baseUrl: string, token: string) {
         headers: {
           Authorization: `Bearer ${token}`,
           ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+          ...((init.headers as Record<string, string> | undefined) ?? {}),
         },
       });
       if (!res.ok) {
@@ -96,6 +99,21 @@ export function createApi(baseUrl: string, token: string) {
     jarvis: (text: string, conversation?: string) =>
       post<JarvisReply>('/api/jarvis', conversation === undefined ? { text } : { text, conversation }),
     jarvisStatus: () => request<JarvisStatus>('/api/jarvis/status'),
+    /** Stage 2.4: a recording from the phone's microphone (push to talk). The server turns it into words with the
+     * laptop's Whisper, answers like typed text, and gives the spoken reply's address in `audio`. */
+    jarvisVoice: async (recording: Blob, type: string, conversation?: string) =>
+      request<JarvisReply>(`/api/jarvis/voice${conversation === undefined ? '' : `?conversation=${encodeURIComponent(conversation)}`}`, {
+        method: 'POST',
+        body: recording,
+        headers: { 'Content-Type': type },
+      }, VOICE_TIMEOUT_MS),
+    /** Where to play a spoken reply from, with the token (it is only kept on the server for 2 minutes). */
+    voiceAudio: (path: string) => ({ uri: base + path, headers: { Authorization: `Bearer ${token}` } }),
+    /** Where the phone uploads a recording (the raw file as the body), with the token. */
+    voiceUpload: (conversation?: string) => ({
+      url: `${base}/api/jarvis/voice${conversation === undefined ? '' : `?conversation=${encodeURIComponent(conversation)}`}`,
+      headers: { Authorization: `Bearer ${token}` },
+    }),
     /** A server older than Stage 2.3.4 answers 404. */
     jarvisMode: () => request<JarvisModeInfo>('/api/jarvis/mode'),
     /** Only the mode is sent. The server decides if it is allowed (403) and answers with what it really uses. */

@@ -315,6 +315,7 @@ export class Page {
     if (!browser) throw new Error('Chrome or Edge was not found. Set CHROME_PATH to its full path.');
     start('browser', browser, [
       '--headless=new', `--remote-debugging-port=${PORT.browser}`, `--user-data-dir=${path.join(WORK, 'profile')}`,
+      '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', // Stage 2.4: a pretend microphone (a tone), never a real one
       '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', 'about:blank',
     ]);
     let target;

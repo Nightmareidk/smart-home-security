@@ -31,6 +31,7 @@ so the local and the cloud AI give the same words for the same choice: only the 
 
 Which model is asked depends on the intelligence mode (intelligence.py): local, cloud, automatic (local first) or rules.
 """
+import asyncio
 import logging
 import re
 import time
@@ -106,6 +107,7 @@ class Reply:
     # memory, and used by the measuring tool. Never sent to the app.
     read: str | None = None
     followup: bool = False  # the question was understood with the conversation's memory (sent to the app)
+    command: str | None = None  # Stage 2.3.8, a command that was sent: "confirmed", "pending" or "failed" (sent to the app)
 
 
 # ---------------------------------------------------------------- commands
@@ -174,6 +176,76 @@ def find_command(t: str) -> Intent | None:
     return COMMANDS.get(m["command"])
 
 
+# ---------------------------------------------------------------- natural commands (Stage 2.3.8, docs/JARVIS_COMMANDS.md)
+# 1. Politer or wordier forms of an exact command ("would you mind turning on the light?", "kindly turn off the heater",
+#    "turn on the fan for me now"). Only these fixed courtesy words are taken away; what is left must be one exact
+#    command of COMMANDS, so a "not", a later time or a second device can never be hidden. Not fillers ("yo", "um"):
+#    those still never make a command (Stage 2.3.5).
+SOFT_START = re.compile(
+    r"^(?:(?:hey|ok|okay),? )?(?:jarvis[,.!]? )?(?:(?:(?:can|could|would|will) you (?:please |kindly )?(?:just |mind |be so kind as to )?|"
+    r"would you mind |kindly |please |just |go ahead and |i(?:'d| would) like you to |i want you to )+)"
+)
+SOFT_END = re.compile(r"(?:,? (?:for me|now|right now|right away|straight away|please|would you|will you|could you|can you|"
+                      r"if you can|if you could|thanks|thank you|jarvis))+$")
+GERUND = {"turning": "turn", "switching": "switch", "shutting": "shut", "starting": "start", "stopping": "stop",
+          "locking": "lock", "watering": "water", "arming": "arm", "silencing": "silence"}
+
+
+def soft_command(t: str) -> Intent | None:
+    """An exact command said more politely or with more words, or None. t: normalised."""
+    plain = t.rstrip(" ?.!")
+    for _ in range(3):
+        shorter = SOFT_END.sub("", SOFT_START.sub("", plain)).strip(" ,")
+        if shorter == plain:
+            break
+        plain = shorter
+    first, _, rest = plain.partition(" ")
+    plain = f"{GERUND.get(first, first)} {rest}".strip()
+    if plain == t.rstrip(" ?.!") or NEGATIVE.search(t):
+        return None  # nothing polite was taken away (find_command already decided), or a "not" somewhere
+    command = COMMANDS.get(plain)
+    return command if command is not None and command.kind != "clarify" else None
+
+
+# 2. Wishes and near-commands are never carried out at once. JARVIS says exactly what it would do and waits for "yes"
+#    in the same conversation (conversation.Proposal: expires after PROPOSAL_SECONDS, used once). Only these commands can
+#    be proposed; never unlocking, disarming or silencing.
+PROPOSABLE = ("actuator", "water", "door_lock")
+PROPOSAL_SECONDS = 30.0
+_DEVICE_WORDS = "|".join(sorted(DEVICE_NAMES, key=len, reverse=True))
+WISH = re.compile(
+    rf"^(?:please,? )?(?:i (?:want|need|would like|'d like)|i'd like|can i have|could i have|i wish) (?:the |my )?"
+    rf"(?P<device>{_DEVICE_WORDS}) (?:to be |to go |turned |switched |)(?P<state>on|off)$"
+    rf"|^(?:the |my )?(?P<device2>{_DEVICE_WORDS}) (?:should|needs to|must) (?:be |go )?(?P<state2>on|off)$"
+)
+WATER_ONE = re.compile(r"^(?:please,? )?(?:can you |could you )?water (?:only )?(?:the |my )?(?:plant|pot) (?:number |no\.? |#)?(?P<n>\d+|one|two|three|four|five|six|seven|eight|nine|ten)$")
+LOCK_UP = re.compile(r"^(?:please,? )?(?:can you |could you )?lock (?:up|the house|the home|everything|the place)$")
+
+
+def proposal(t: str) -> Intent | None:
+    """A wish or near-command to confirm first ("I want the fan on", "water plant 1"), or None. t: normalised."""
+    plain = SOFT_END.sub("", t.rstrip(" ?.!")).strip(" ,")
+    if NEGATIVE.search(t) or NOT_NOW.search(plain):
+        return None
+    m = WISH.match(plain)
+    if m:
+        device = DEVICE_NAMES[m["device"] or m["device2"]]
+        return Intent("propose", device=device, on=(m["state"] or m["state2"]) == "on", reason="actuator")
+    m = WATER_ONE.match(plain)
+    if m:
+        return Intent("propose", reason="water", options=(m["n"],))
+    if LOCK_UP.match(plain):
+        return Intent("propose", reason="door_lock")
+    return None
+
+
+def proposed_command(p: Intent) -> Intent:
+    """The exact command a confirmed proposal runs: the same intent as the exact words would give."""
+    if p.reason == "actuator":
+        return Intent("actuator", p.device, p.on)
+    return Intent(p.reason)
+
+
 # ---------------------------------------------------------------- answers and refusals
 # From here to the end of interpret(), words are only used to choose an answer. None of it can do anything.
 
@@ -214,6 +286,8 @@ QUIET = re.compile(r"\b(?:silence|mute|quiet)\b")
 
 UNLOCK = re.compile(r"\b(?:unlock|open)\b.*\bdoor\b|\bdoor\b.*\b(?:unlock|open)\b|\blet me in\b")
 DISARM = re.compile(r"\b(?:disarm|unarm)\w*")
+# Stage 2.3.8: "I want the door unlocked", "get the door open": the same refusal as "unlock the door" (not a question).
+UNLOCK_WISH = re.compile(r"\b(?:want|need|like|get|have|leave)\b.*\bdoor\b.*\b(?:unlocked|open|opened)\b")
 SECURITY = re.compile(r"\bsecurity\b|\balarm system\b")
 
 NEGATIVE = re.compile(r"\b(?:not|no|never|without|cannot|dont|wont|cant|\w+n't)\b")
@@ -429,9 +503,12 @@ def interpret(text: str) -> Intent:
     t = normalise(text)
     if not re.search(r"\w", t):
         return Intent("empty")
-    command = find_command(t)
+    command = find_command(t) or soft_command(t)  # Stage 2.3.8: also politer forms of the exact commands
     if command:
         return command
+    wish = proposal(t)  # Stage 2.3.8: "I want the fan on": asked back, never done at once
+    if wish:
+        return wish
 
     # It is not a command, so from here on Jarvis can only answer, ask or refuse.
     t = _strip_fillers(t)
@@ -446,7 +523,7 @@ def interpret(text: str) -> Intent:
         return Intent("ask_ai")
     if QUESTION.match(t):
         return _interpret_question(t)
-    if UNLOCK.search(t):
+    if UNLOCK.search(t) or UNLOCK_WISH.search(t):
         return Intent("door_unlock")
     if DISARM.search(t) or (SECURITY.search(t) and OFF.search(t)):
         return Intent("disarm")
@@ -730,7 +807,27 @@ def _is_about_another_time(t: str) -> bool:
 # ---------------------------------------------------------------- doing it
 def _sent(what: str, kind: str) -> Reply:
     """The message was accepted for sending. Only a state message from the board can show that it worked."""
-    return Reply(True, f"I sent the command to {what}. It is not confirmed yet.", kind)
+    return Reply(True, f"I sent the command to {what}. It is not confirmed yet.", kind, command="pending")
+
+
+async def _confirmed(hub: Hub, key: str, want: str, what: str, done: str, kind: str) -> Reply:
+    """Stage 2.3.8: waits a little (HOME_JARVIS_CONFIRM_SECONDS) for the board's own report after a command. Only that
+    report can say it worked: "confirmed"; no report yet: "pending" (the old words); refused by the broker or a different
+    state reported: "failed". Never retried."""
+    end = time.monotonic() + hub.s.jarvis_confirm_seconds
+    while True:
+        status = hub.tools.get_door_status() if key == "door" else hub.tools.get_device_status()["devices"][key]
+        if status["refused_command"]:
+            return Reply(False, f"The command to {what} did not reach the board: the message broker refused it. "
+                                "I have not done anything else.", kind, command="failed")
+        if status["pending_command"] is None and status["status"] == "reported":  # a live report after the command
+            if status["state"] == want:
+                return Reply(True, f"{done} The board confirmed it.", kind, command="confirmed")
+            return Reply(False, f"I sent the command to {what}, but the board still reports {status['state']}.", kind,
+                         command="failed")
+        if time.monotonic() >= end:
+            return _sent(what, kind)
+        await asyncio.sleep(0.05)
 
 
 def _answer(hub: Hub, intent: Intent) -> str | None:
@@ -1041,7 +1138,7 @@ FROM_MEMORY = frozenset({
     "door_unlock", "history_clarify",
 })
 # These are never changed by memory: commands go their exact way, and every refusal stays a refusal.
-NOT_FOLLOW_UPS = frozenset({"actuator", "actuator_toggle", "water", "door_lock", "armed", "silence", "rejected", "door_unlock",
+NOT_FOLLOW_UPS = frozenset({"actuator", "actuator_toggle", "water", "door_lock", "armed", "silence", "rejected", "door_unlock", "propose",
                             "disarm", "empty", "help", "ask_ai", "unsupported"})
 
 
@@ -1386,7 +1483,16 @@ async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None,
         return await _run(hub, text, llm, interpret(text), time.monotonic())
     started = time.monotonic()
     turn, ctx = memory.begin()
+    t = _strip_fillers(normalise(text))
+    if ctx.proposal is not None or YES.match(t) or NO.match(t):
+        answer = await _answer_proposal(hub, text, llm, t, ctx, memory, turn, started)
+        if answer is not None:
+            return answer
     intent = interpret(text)
+    if intent.kind == "propose":  # "I want the fan on": asked back; only "yes" in this conversation carries it out
+        memory.keep(turn, Context(read=ctx.read, history=ctx.history, proposal=(intent.reason, intent.device, intent.on),
+                                  proposed_at=memory.clock()))
+        return Reply(False, answers.proposal_question(*_proposal_words(intent), PROPOSAL_SECONDS), "propose")
     resolved = follow_up(_strip_fillers(normalise(text)), intent, ctx, memory.renewed)
     if resolved is not None and resolved.kind not in FROM_MEMORY:
         resolved = Intent("context_missing", reason="unclear")  # cannot happen: memory never makes anything else
@@ -1396,10 +1502,49 @@ async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None,
     return _with_hint(reply)
 
 
+YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|go ahead|yes,? (?:please|do it|go ahead|confirm))[.!]*$")
+NO = re.compile(r"^(?:no|nope|cancel|stop|don't|do not|no,? (?:thanks|thank you|cancel|don't)|never mind|forget it)[.!]*$")
+
+
+def _proposal_words(p: Intent) -> tuple[str, str, str]:
+    """(why it is asked, what JARVIS would do, the exact command that does it without asking)."""
+    if p.reason == "water":
+        return (f"There is one pump for all the plants, so I cannot water only plant {p.options[0]}. ",
+                f"water all the plants for {WATER_SECONDS} seconds", "water the plants")
+    if p.reason == "door_lock":
+        return ("", "lock the front door", "lock the door")
+    action = f"turn {'on' if p.on else 'off'} the {NICE[p.device]}"
+    return ("", action, action)
+
+
+async def _answer_proposal(hub: Hub, text: str, llm, t: str, ctx: Context, memory: Memory, turn: int, started: float) -> Reply | None:
+    """Stage 2.3.8: "yes" or "no" to a proposed command. The proposal is removed BEFORE anything is done, so it can be
+    used once only; anything else than yes or no also removes it (None: answer the message as usual)."""
+    plain = Context(read=ctx.read, history=ctx.history)
+    if ctx.proposal is None:
+        memory.keep(turn, plain)
+        return Reply(False, answers.NOTHING_TO_CONFIRM, "propose")
+    memory.keep(turn, plain)
+    if NO.match(t):
+        return Reply(False, answers.PROPOSAL_CANCELLED, "propose")
+    if not YES.match(t):
+        return None
+    if memory.clock() - ctx.proposed_at > PROPOSAL_SECONDS:
+        return Reply(False, answers.PROPOSAL_EXPIRED, "propose")
+    kind, device, on = ctx.proposal
+    command = proposed_command(Intent("propose", device=device, on=on, reason=kind))
+    if command.kind not in PROPOSABLE:  # cannot happen: only these can be proposed (conversation.Context checks it too)
+        return Reply(False, answers.NOTHING_TO_CONFIRM, "propose")
+    return await _run(hub, text, llm, command, started)  # the same command path and every safety check, now
+
+
 async def _run(hub: Hub, text: str, llm: "Intelligence | Provider | None", intent: Intent, started: float) -> Reply:
     # started: the shared deadline for all model work on this question starts there
     if intent.kind == "context_missing":
         return Reply(False, answers.CONTEXT_MISSING[intent.reason or "unclear"], "context_missing")
+    if intent.kind == "propose":  # no conversation, so nothing can be confirmed: the exact words to say instead
+        why, _, exact = _proposal_words(intent)
+        return Reply(False, f'{why}I have not done anything. To do it, say "{exact}".', "propose")
     if intent.kind == "rejected" and intent.reason == "context_action":
         return Reply(False, answers.context_action(intent.device, intent.on), "rejected")
     model = llm is not None and getattr(llm, "uses_model", True)
@@ -1441,7 +1586,7 @@ async def _run(hub: Hub, text: str, llm: "Intelligence | Provider | None", inten
             return Reply(False, "I cannot turn security off by voice or text, so I have not done anything. Use the Security screen in the app.", kind)
         if kind == "door_lock":
             hub.set_door(DoorCommand(action="lock", source="voice"))
-            return _sent("lock the door", kind)
+            return await _confirmed(hub, "door", "locked", "lock the door", "The door is locked.", kind)
         if kind == "armed":
             # Always True: Jarvis can turn security on, but never off.
             if await hub.set_armed(True):
@@ -1449,17 +1594,19 @@ async def _run(hub: Hub, text: str, llm: "Intelligence | Provider | None", inten
             return Reply(False, "Security is armed on the server, but I could not reach the house. Camera and sensor warnings may not arrive.", kind)
         if kind == "water":
             hub.set_actuator("pump", ActuatorCommand(action="on", seconds=WATER_SECONDS))
-            return _sent(f"run the pump for {WATER_SECONDS} seconds", kind)
+            return await _confirmed(hub, "pump", "on", f"run the pump for {WATER_SECONDS} seconds",
+                                    f"The pump is running for {WATER_SECONDS} seconds.", kind)
         if kind == "silence":
             # Jarvis cannot tell who is speaking, so the Hub refuses this unless it is safe (see alarm.py).
             hub.set_actuator("buzzer", ActuatorCommand(action="off"))
-            return _sent("silence the alarm", kind)
+            return await _confirmed(hub, "buzzer", "off", "silence the alarm", "The alarm sound is off.", kind)
         if kind in ("actuator", "actuator_toggle"):
             device = NICE[intent.device]
             # The Hub decides what toggle means, so JARVIS and the app cannot disagree (see Hub._opposite).
             action = "toggle" if kind == "actuator_toggle" else "on" if intent.on else "off"
             sent = hub.set_actuator(intent.device, ActuatorCommand(action=action))
-            return _sent(f"turn {sent['action']} the {device}", kind)
+            return await _confirmed(hub, intent.device, sent["action"], f"turn {sent['action']} the {device}",
+                                    f"The {device} is now {sent['action']}.", kind)
     except SilenceRefused as e:
         return Reply(False, f"I have not done anything. {e}", kind)
     except ToggleRefused as e:

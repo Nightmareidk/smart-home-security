@@ -10,8 +10,10 @@ Nothing is recorded or kept. Until it hears the wake word, the microphone sound 
 Jarvis never unlocks the door (the server refuses it too).
 """
 import argparse
+import csv
 import logging
 import os
+import time
 import wave
 from collections import deque
 
@@ -55,18 +57,52 @@ def record_command(stream, noise_level: float) -> np.ndarray:
     return np.concatenate(frames) if gate.speech_started else np.zeros(0, dtype=np.int16)
 
 
-def handle(args, transcriber, say, audio: np.ndarray, conversation: Conversation | None = None) -> None:
+# What Whisper sometimes "hears" in silence or noise. Never sent to the house server (Stage 2.4).
+PHANTOMS = {"", "you", "thank you", "thanks", "thank you for watching", "thanks for watching", "bye"}
+
+
+def heard_nothing(text: str) -> bool:
+    return text.lower().strip(" .,!?") in PHANTOMS
+
+
+def handle(args, transcriber, say, audio: np.ndarray, conversation: Conversation | None = None) -> dict:
+    """One spoken command: speech to text, the house server, the spoken answer. Returns what happened (text only), for
+    --log. No audio is ever kept."""
+    turn = {"heard_seconds": round(len(audio) / SAMPLE_RATE, 2), "transcription": "", "reply": "", "transcribe_s": None,
+            "server_s": None, "speak_s": None}
     if len(audio) < SAMPLE_RATE * 0.3:
         say("Sorry, I did not hear anything.")
-        return
+        turn["reply"] = "(nothing heard)"
+        return log_turn(args, turn)
+    t = time.perf_counter()
     text = transcriber.transcribe(audio)
+    turn["transcribe_s"], turn["transcription"] = round(time.perf_counter() - t, 2), text
     print(f"  you said: {text or '(nothing clear)'}")
-    if not text:
+    if heard_nothing(text):
         say("Sorry, I did not catch that.")
-        return
+        turn["reply"] = "(not caught)"
+        return log_turn(args, turn)
+    t = time.perf_counter()
     reply = ask(args.server, args.token, text, conversation)
+    turn["server_s"], turn["reply"] = round(time.perf_counter() - t, 2), reply
     print(f"  Jarvis:   {reply}")
+    t = time.perf_counter()
     say(reply)
+    turn["speak_s"] = round(time.perf_counter() - t, 2)
+    print(f"  (speech to text {turn['transcribe_s']} s, server {turn['server_s']} s, speaking {turn['speak_s']} s)")
+    return log_turn(args, turn)
+
+
+def log_turn(args, turn: dict) -> dict:
+    """With --log FILE: one CSV line per spoken command (time, words heard, the reply, how long each part took). Text only."""
+    if getattr(args, "log", None):
+        new = not os.path.exists(args.log)
+        with open(args.log, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=["time", *turn])
+            if new:
+                w.writeheader()
+            w.writerow({"time": time.strftime("%Y-%m-%d %H:%M:%S"), **turn})
+    return turn
 
 
 def warn_about_virtual_devices(args):
@@ -84,8 +120,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--server", default="http://localhost:8000")
     p.add_argument("--token", default=os.environ.get("HOME_API_TOKEN", ""))
-    p.add_argument("--host", default="localhost", help="message broker address (for spoken alerts)")
-    p.add_argument("--port", type=int, default=1883)
+    # The broker address comes from the jarvis-voice login file (Import-MqttLogin jarvis-voice) when it is loaded.
+    p.add_argument("--host", default=os.environ.get("HOME_MQTT_HOST", "localhost"), help="message broker address (for spoken alerts)")
+    p.add_argument("--port", type=int, default=int(os.environ.get("HOME_MQTT_PORT", "1883")))
     p.add_argument("--whisper", default="base.en", help="speech model size: tiny.en, base.en, small.en")
     p.add_argument("--wake-threshold", type=float, default=0.5)
     p.add_argument("--mic", type=int, default=None, help="microphone number (python -m sounddevice lists them)")
@@ -95,6 +132,7 @@ def main():
     p.add_argument("--say")
     p.add_argument("--no-speak", action="store_true")
     p.add_argument("--no-alerts", action="store_true", help="do not speak house alerts")
+    p.add_argument("--log", help="add one line per spoken command to this CSV file (text and timings only, never audio)")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 

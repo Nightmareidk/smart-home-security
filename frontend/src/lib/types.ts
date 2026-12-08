@@ -207,6 +207,11 @@ export interface JarvisReply {
   conversation?: string;
   /** Stage 2.3.7: the question was understood with the conversation's last question ("and yesterday?"). */
   followup?: boolean;
+  /** Stage 2.3.8: a command that was sent: confirmed by the board, still pending, or failed. */
+  command_status?: 'confirmed' | 'pending' | 'failed';
+  /** Stage 2.4, spoken questions only: the words the laptop heard, and where to fetch the spoken reply (or null). */
+  heard?: string;
+  audio?: string | null;
 }
 
 /** JARVIS's intelligence modes (Stage 2.3.4). */
