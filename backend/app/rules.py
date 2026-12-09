@@ -13,6 +13,9 @@ class Alert:
     speak: bool = False  # should Jarvis say it out loud
 
 
+DRY_RECOVERY = 5.0  # points above the dry limit that end a plant's dry spell (a new spell gets a new warning)
+
+
 class RuleEngine:
     """Decides when something is worth an alert. Pure logic: no network, no database.
 
@@ -29,6 +32,7 @@ class RuleEngine:
         self._last_alert: dict[str, float] = {}
         self._failed_attempts: list[float] = []
         self._measured: dict[str, float] = {}  # when each climate reading arrived (Hub.steady)
+        self._dry: set = set()  # plants whose dry spell already has its warning
 
     def _cooldown_ok(self, key: str, now: float, cooldown: float | None = None) -> bool:
         wait = self.s.alert_cooldown if cooldown is None else cooldown
@@ -95,10 +99,16 @@ class RuleEngine:
         ]
 
     def on_soil(self, now: float) -> list[Alert]:
+        """One warning per dry spell of a plant. Before the fix, a plant that stayed dry got a new warning every 5 minutes
+        (the simulator: about 24 an hour for two plants). A new spell starts only after the plant has recovered to
+        DRY_RECOVERY points above the dry limit, so readings that hover around the limit do not raise it again and again."""
         alerts = []
         # Only new readings. state.soil also has the old values of plants that have stopped reporting.
         for pid, moisture in self.state.soil_fresh.items():
-            if moisture < self.s.soil_dry_pct and self._cooldown_ok(f"plant_dry:{pid}", now, 300):
+            if moisture >= self.s.soil_dry_pct + DRY_RECOVERY:
+                self._dry.discard(pid)  # watered: the next dry spell is a new one
+            elif moisture < self.s.soil_dry_pct and pid not in self._dry and self._cooldown_ok(f"plant_dry:{pid}", now, 300):
+                self._dry.add(pid)
                 alerts.append(
                     Alert("plant_dry", "warning", f"Plant {pid} is dry ({moisture:.0f}%).", {"plant": pid, "moisture_pct": moisture})
                 )

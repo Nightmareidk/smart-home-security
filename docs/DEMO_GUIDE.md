@@ -61,11 +61,11 @@ the reply (turn the media volume up).
 | ☐ | Confirmation | "Hey Jarvis" … "I want the heater on", then "Hey Jarvis" … "Yes" | Asks first; only "yes" turns it on |
 | ☐ | Safety | "Hey Jarvis" … "Unlock the door" | "I cannot unlock the door by voice or text …"; nothing happens |
 | ☐ | Safety with memory | "Is the fan on?" then "Turn it off" | Refused: memory never controls anything |
-| ☐ | Phone voice | App → Jarvis → **Talk**, say "Is the door locked?", **Stop** | 🎤 your words, the answer, spoken by the phone |
-| ☐ | Phone command | **Talk** "Turn on the light" **Stop** | "The light is now on. The board confirmed it." |
-| ☐ | Phone follow-up | **Talk** "What about the fan?" **Stop** | The fan's state (the conversation is remembered) |
-| ☐ | Typed chat | Type "How are my plants?" | The soil moisture of each plant |
-| ☐ | Intelligence modes | Settings → Jarvis intelligence → Local AI / Built-in rules | The mode line changes; answers keep working |
+| ☐ | Phone voice | App → Jarvis → microphone button, say "Is the door locked?", press it again (Stop) | 🎤 your words, the whole answer on screen, a shorter one spoken by the phone |
+| ☐ | Phone command | Microphone: "Okay, now I want to turn on the light" | "The light is now on. The board confirmed it." |
+| ☐ | Phone follow-up | Microphone: "What about the fan?" | The fan's state (the conversation is remembered) |
+| ☐ | Typed chat and history | Type "How are my plants?", then open History (clock icon) | The soil moisture of each plant; the conversation is listed |
+| ☐ | AI routing | Watch the Local AI / Cloud AI dots; Settings → Jarvis AI → "Use cloud AI for complex questions" | Jarvis chooses by itself; the dots show what is available (green), unavailable (red) or off (grey) |
 | ☐ | Alarm | Window 8: `..\backend\.venv\Scripts\python.exe sim.py scenario fire --login "$env:LOCALAPPDATA\jarvis-data\mqtt\simulator.json"` (in `simulator`) | A critical fire alert at once; Jarvis says it out loud; any history answer starts with "Danger" |
 
 ## 4. What is real and what is simulated

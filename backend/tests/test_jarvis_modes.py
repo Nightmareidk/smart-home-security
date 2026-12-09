@@ -271,7 +271,7 @@ def test_the_mode_can_be_read_and_changed_without_a_restart(client):
 
 @pytest.mark.parametrize(
     "body",
-    [{"mode": "smart"}, {"mode": "LOCAL"}, {"mode": 1}, {"mode": None}, {}, [], "cloud", {"mode": ["cloud"]},
+    [{"mode": "clever"}, {"mode": "LOCAL"},  # "smart" is a mode since Stage 2.5 {"mode": 1}, {"mode": None}, {}, [], "cloud", {"mode": ["cloud"]},
      {"mode": "cloud", "cloud_allowed": True}, {"mode": "auto", "auto_cloud_fallback_allowed": True},
      {"mode": "cloud", "api_key": "gsk_abc"}, {"mode": "cloud", "llm_cloud_api_key": "gsk_abc"}, {"llm_enabled": True},
      {"mode": "auto", "HOME_LLM_CLOUD_ALLOWED": "true"}],

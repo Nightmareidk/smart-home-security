@@ -84,7 +84,13 @@ def test_dry_plant_alert_has_a_cooldown():
     first = engine.on_soil(0)
     assert [a.data["plant"] for a in first] == [1]
     assert engine.on_soil(10) == []
-    assert len(engine.on_soil(400)) == 1
+    # Stage 2.5 fix: still dry 400 s later is the SAME dry spell, so no new warning (before: one every 5 minutes, which
+    # piled up to 69 open warnings with the simulator). Only after the plant recovered does a new spell warn again.
+    assert engine.on_soil(400) == []
+    state.apply_soil({"plants": [{"id": 1, "moisture_pct": 50}]}, 410)
+    assert engine.on_soil(410) == []
+    state.apply_soil({"plants": [{"id": 1, "moisture_pct": 10}]}, 800)
+    assert len(engine.on_soil(800)) == 1
 
 
 def test_fire_from_flame_sensor_and_from_gas():

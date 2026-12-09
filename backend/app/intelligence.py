@@ -6,6 +6,10 @@ rules did not understand (docs/JARVIS_LLM.md).
     auto   The local AI first. The cloud only when the local AI could not answer for a technical reason, cloud
            processing AND automatic cloud fallback are allowed in the settings, and enough time is left. One hop at most.
     rules  No language model at all.
+    smart  Stage 2.5, the default: JARVIS chooses per question (route()). The local AI first; the cloud first only for a
+           complex question (long, or asking to explain or compare) when cloud processing is allowed and the cloud is
+           not rate-limited. If the first one fails for a technical reason, the other one is asked once (the cloud only
+           when allowed), within the same time budget. Never both for one answer. Both down: the rules answer.
 
 Both providers are made once and kept, so their limits, counts and waits stay the same when the mode changes. Nothing
 here makes a request by itself, except loading the local model in local or automatic mode. Safety stays in jarvis.py:
@@ -13,6 +17,7 @@ the rules run first, commands never reach a model, and every answer is written f
 """
 import asyncio
 import logging
+import re
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -23,7 +28,7 @@ from .llm import Choice, GroqProvider, LlmError, OllamaProvider, Provider
 
 log = logging.getLogger("home.intelligence")
 
-Mode = Literal["local", "cloud", "auto", "rules"]
+Mode = Literal["local", "cloud", "auto", "rules", "smart"]
 MODES: tuple[str, ...] = get_args(Mode)
 MODE_KEY = "jarvis.mode"  # in the settings table
 
@@ -33,6 +38,24 @@ FALLBACK_REASONS = frozenset({"starting", "timeout", "unreachable", "model_missi
 # The local AI is known to be down: automatic mode does not wait for it, but checks it again in the background.
 KNOWN_DOWN = frozenset({"unreachable", "model_missing", "http_error"})
 GRACE = 0.5  # seconds for a provider to stop by itself before it is stopped from outside
+# Stage 2.5: the cloud's own problems, after which smart mode asks the local AI instead (and the cloud is not tried first
+# again while it reports one of the first two).
+CLOUD_DOWN = frozenset({"rate_limited", "not_authorized"})
+SMART_FALLBACK = FALLBACK_REASONS | CLOUD_DOWN | {"cloud_not_allowed", "no_key"}
+COMPLEX_WORDS = 16  # a question this long goes to the cloud first (when allowed)
+REASONING = re.compile(
+    r"\b(?:why|explain|explanation|compare|comparison|difference|differ|versus|vs|trend|pattern|reason|recommend|"
+    r"advise|suggest|analy[sz]e|summari[sz]e|what does .+ mean|how come)\b"
+)
+
+
+def route(question: str) -> str:
+    """Smart mode: "cloud" for a complex question, "local" otherwise. Simple, explainable and conservative: most questions
+    the rules do not understand are short, and stay on this laptop."""
+    words = len(question.split())
+    if words >= COMPLEX_WORDS or (words >= 8 and REASONING.search(question.lower())):
+        return "cloud"
+    return "local"
 
 
 @dataclass(frozen=True)
@@ -48,6 +71,7 @@ class Outcome:
     reason: str | None = None
     fallback: str | None = None
     both: bool = False
+    fallback_from: str = "local"  # Stage 2.5: smart mode can also fall back from the cloud to the local AI
 
 
 class ModeRefused(Exception):
@@ -156,7 +180,7 @@ class Intelligence:
     # ---------------------------------------------------------------- providers
     def start_loading(self) -> None:
         """Loads the local model in the background in local and automatic mode. Nothing for the cloud or the rules."""
-        if self._selected in ("local", "auto"):
+        if self._selected in ("local", "auto", "smart"):
             self._wake_local()
 
     def _wake_local(self) -> None:
@@ -177,7 +201,7 @@ class Intelligence:
 
     @property
     def name(self) -> str:
-        return {"local": self.local.name, "auto": self.local.name, "cloud": self.cloud.name}.get(self._selected, "rules")
+        return {"local": self.local.name, "auto": self.local.name, "smart": self.local.name, "cloud": self.cloud.name}.get(self._selected, "rules")
 
     @property
     def location(self) -> str:
@@ -208,7 +232,40 @@ class Intelligence:
             if why:
                 return Outcome("cloud", reason=why)
             return await self._ask_one(self.cloud, "cloud", question, deadline - self._clock())
+        if mode == "smart":
+            return await self._ask_smart(question, deadline)
         return await self._ask_automatic(question, deadline)
+
+    async def _ask_smart(self, question: str, deadline: float) -> Outcome:
+        s = self._settings
+        cloud_status = self.cloud.status()
+        cloud_ok = self._cloud_refusal() is None and not (cloud_status["state"] == "unavailable" and cloud_status["problem"] in CLOUD_DOWN)
+        local_status = self.local.status()
+        local_down = local_status["state"] == "unavailable" and local_status["problem"] in KNOWN_DOWN
+        if local_down:
+            self._wake_local()  # do not wait for it now, but let it come back
+        order = ("cloud", "local") if (route(question) == "cloud" and cloud_ok) or (local_down and cloud_ok) else ("local", "cloud")
+        providers = {"local": self.local, "cloud": self.cloud}
+        # With somewhere to fall back to, the first one gets a share of the time; otherwise all of it.
+        other_possible = (cloud_ok if order[1] == "cloud" else not local_down)
+        share = s.llm_auto_local_seconds if other_possible else float("inf")
+        if order[0] == "local" and local_down:
+            first = Outcome("local", reason=local_status["problem"])
+        else:
+            first = await self._ask_one(providers[order[0]], order[0], question, min(share, deadline - self._clock()))
+        if first.choice is not None or first.reason not in SMART_FALLBACK:
+            return first  # an answer, a valid refusal, or busy
+        second = order[1]
+        # Checked again now: the settings or the mode may have changed meanwhile. The cloud only when allowed.
+        if self._selected != "smart" or (second == "cloud" and self._cloud_refusal() is not None) or (second == "local" and local_down):
+            return first
+        left = deadline - self._clock()
+        if left < s.llm_auto_min_cloud_seconds:
+            return first  # not enough time for a fair try
+        other = await self._ask_one(providers[second], second, question, left)
+        if other.choice is not None:
+            return Outcome(second, choice=other.choice, fallback=first.reason, fallback_from=first.location)
+        return Outcome(second, reason=other.reason, fallback=first.reason, both=True, fallback_from=first.location)
 
     async def _ask_automatic(self, question: str, deadline: float) -> Outcome:
         s = self._settings
@@ -274,7 +331,7 @@ def mode_info(settings: Settings, intelligence: Intelligence | None, stored: str
             "llm_enabled": False, "configured": "rules", "stored": stored if stored in MODES else None, "selected": "rules",
             "effective": "rules", "notice": None, "cloud_allowed": False,
             "auto_cloud_fallback_allowed": False, "auto_cloud_fallback": False, "auto_cloud_fallback_reason": "llm_disabled",
-            "modes": {"local": off, "cloud": off, "auto": off, "rules": {"allowed": True, "reason": None}},
+            "modes": {"local": off, "cloud": off, "auto": off, "rules": {"allowed": True, "reason": None}, "smart": off},
             "providers": None,
         }
     i = intelligence

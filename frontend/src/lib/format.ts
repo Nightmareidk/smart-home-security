@@ -24,6 +24,21 @@ export function clock(tsSeconds: number): string {
   return `${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
+/** When a saved conversation was last used, in the phone's own time (Stage 2.5 fix: toLocaleString and toTimeString
+ * gave UTC on the Android phone). "just now", "12 min ago", "today 08:55", "yesterday 21:10" or "29 Nov, 17:05". */
+export function lastUsed(tsSeconds: number, nowMs: number = Date.now()): string {
+  const age = nowMs / 1000 - tsSeconds;
+  if (age < 60) return 'just now';
+  if (age < 3600) return `${Math.floor(age / 60)} min ago`;
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  };
+  if (day(tsSeconds * 1000) === day(nowMs)) return `today ${clock(tsSeconds)}`;
+  if (day(tsSeconds * 1000) === day(nowMs - 86_400_000)) return `yesterday ${clock(tsSeconds)}`;
+  return dateTime(tsSeconds);
+}
+
 /** For example "29 Nov, 17:05". */
 export function dateTime(tsSeconds: number): string {
   return `${dayMonth(tsSeconds)}, ${clock(tsSeconds)}`;

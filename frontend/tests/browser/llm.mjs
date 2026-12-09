@@ -23,7 +23,7 @@ export async function llmChecks(ctx) {
     await restart();
     await normal();
     await open('/jarvis');
-    await see(/Jarvis .*Built-in rules only/);
+    await until('both AI dots off', async () => /^Local AI: off \| Cloud AI: off$/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`))); // Stage 2.5: the two AI dots
     const r = await say('how balmy is it in there');
     assert(r.reply === UNKNOWN && r.understood_by === 'rules' && r.ok === false, JSON.stringify(r));
     assert((await server('/api/jarvis/status')).body.llm.enabled === false, 'the status says it is on');
@@ -35,7 +35,7 @@ export async function llmChecks(ctx) {
       await restart({ settings: MODEL });
       await normal();
       await open('/jarvis');
-      await see(/Local AI ready · runs on this laptop/);
+      await until('the local AI dot is green', async () => /Local AI: available/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`))); // Stage 2.5
       await type('How balmy is it in there?');
       await see(/The temperature is 24\.1°C\. It was last updated (just now|\d seconds? ago)\. Understood by the local AI · facts from the house sensors/);
       await page.shot('jarvis-local-ai-answer-phone');
@@ -102,7 +102,7 @@ export async function llmChecks(ctx) {
       const r = await say('how balmy is it in there');
       assert(r.reply.startsWith('Sorry, I did not understand that, and the local AI is not available') && !/\d+(\.\d)?°C/.test(r.reply), r.reply);
       await open('/jarvis');
-      await see(/Local AI unavailable · using built-in rules/);
+      await until('the local AI dot turns red', async () => /Local AI: unavailable/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`))); // Stage 2.5: the two AI dots
       await type('Turn on the fan');
       await see(/I sent the command to turn on the fan\. It is not confirmed yet\./);
       await until('the fan command at the board', async () => commands().some(([topic, payload]) => topic === 'home/actuator/fan/command' && payload.action === 'on'));

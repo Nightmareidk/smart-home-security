@@ -6,6 +6,7 @@ import {
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioPlayer,
+  useAudioPlayerStatus,
   useAudioRecorder,
 } from 'expo-audio';
 import { File, UploadType } from 'expo-file-system';
@@ -27,11 +28,11 @@ export function voiceProblem(status: number, detail: string | undefined): string
   return detail || `The server answered with an error (${status}).`;
 }
 
-async function upload(api: Api, uri: string, conversation?: string): Promise<JarvisReply> {
-  const target = api.voiceUpload(conversation);
+async function upload(api: Api, uri: string, conversation?: string, history?: string): Promise<JarvisReply> {
+  const target = api.voiceUpload(conversation, history);
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob();
-    return api.jarvisVoice(blob, blob.type || 'audio/webm', conversation);
+    return api.jarvisVoice(blob, blob.type || 'audio/webm', conversation, history);
   }
   const file = new File(uri);
   try {
@@ -64,6 +65,7 @@ async function upload(api: Api, uri: string, conversation?: string): Promise<Jar
 export function usePushToTalk(api: Api | null) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const player = useAudioPlayer();
+  const playing = useAudioPlayerStatus(player).playing;
   const [recording, setRecording] = useState(false);
 
   /** Returns a problem to show, or null when recording has started. */
@@ -79,13 +81,13 @@ export function usePushToTalk(api: Api | null) {
 
   /** Stops recording and sends it. Null if nothing was recorded. */
   const finish = useCallback(
-    async (conversation?: string): Promise<JarvisReply | null> => {
+    async (conversation?: string, history?: string): Promise<JarvisReply | null> => {
       setRecording(false);
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
       const uri = recorder.uri;
       if (!uri || !api) return null;
-      return upload(api, uri, conversation);
+      return upload(api, uri, conversation, history);
     },
     [api, recorder],
   );
@@ -106,5 +108,7 @@ export function usePushToTalk(api: Api | null) {
     [api, player],
   );
 
-  return { recording, start, finish, play };
+  const stopSpeaking = useCallback(() => player.pause(), [player]);
+
+  return { recording, start, finish, play, speaking: playing, stopSpeaking };
 }

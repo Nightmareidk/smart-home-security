@@ -594,7 +594,14 @@ def test_an_old_dry_reading_does_not_raise_new_alerts(house):
         house.message(SOIL, {"plants": [{"id": 2, "moisture_pct": 50}]})
     assert [a["message"] for a in house.db.alerts(10)] == ["Plant 1 is dry (12%)."]
     house.now += 400
-    house.message(SOIL, {"plants": [{"id": 1, "moisture_pct": 11}]})  # a new reading still raises one
+    # Stage 2.5 fix: a new reading in the SAME dry spell no longer raises another warning (they piled up to 69 with the
+    # simulator). After the plant recovered, a new dry spell does.
+    house.message(SOIL, {"plants": [{"id": 1, "moisture_pct": 11}]})
+    assert [a["message"] for a in house.db.alerts(10)] == ["Plant 1 is dry (12%)."]
+    house.now += 400
+    house.message(SOIL, {"plants": [{"id": 1, "moisture_pct": 50}]})
+    house.now += 400
+    house.message(SOIL, {"plants": [{"id": 1, "moisture_pct": 11}]})
     assert [a["message"] for a in house.db.alerts(10)] == ["Plant 1 is dry (11%).", "Plant 1 is dry (12%)."]
     assert all(not a["acknowledged"] for a in house.db.alerts(10))
 

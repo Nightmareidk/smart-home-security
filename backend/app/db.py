@@ -46,6 +46,26 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Stage 2.5: JARVIS's saved conversations (app/chat_history.py). Text only: never audio, keys or biometric data.
+CREATE TABLE IF NOT EXISTS chat_conversations (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    named INTEGER NOT NULL DEFAULT 0,  -- 1 once renamed by hand: the title is then never changed automatically
+    created REAL NOT NULL,
+    updated REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_conversations_updated ON chat_conversations(updated);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    ts REAL NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'jarvis')),
+    text TEXT NOT NULL,
+    spoken INTEGER NOT NULL DEFAULT 0,  -- the user's words came from the microphone (a transcript)
+    meta TEXT NOT NULL DEFAULT '{}'      -- a few labels: intent, who understood it, a command's status
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversation_id, id);
 """
 
 # Finds each soil metric by jumping from name to name in the index, so it stays fast as readings add up.
@@ -234,6 +254,51 @@ class Database:
         return [dict(r) for r in rows]
 
     # settings
+    # JARVIS conversations (Stage 2.5)
+    def chat_create(self, conversation_id: str, title: str, ts: float) -> None:
+        self._run("INSERT INTO chat_conversations (id, title, created, updated) VALUES (?, ?, ?, ?)", (conversation_id, title, ts, ts))
+
+    def chat_get(self, conversation_id: str) -> dict | None:
+        rows = self._all("SELECT id, title, named, created, updated FROM chat_conversations WHERE id = ?", (conversation_id,))
+        return dict(rows[0]) if rows else None
+
+    def chat_add(self, conversation_id: str, ts: float, role: str, text: str, spoken: bool, meta: str) -> None:
+        with self._lock:
+            self._conn.execute("INSERT INTO chat_messages (conversation_id, ts, role, text, spoken, meta) VALUES (?, ?, ?, ?, ?, ?)",
+                               (conversation_id, ts, role, text, int(spoken), meta))
+            self._conn.execute("UPDATE chat_conversations SET updated = ? WHERE id = ?", (ts, conversation_id))
+            self._conn.commit()
+
+    def chat_set_title(self, conversation_id: str, title: str, named: bool) -> bool:
+        return self._run("UPDATE chat_conversations SET title = ?, named = ? WHERE id = ?", (title, int(named), conversation_id)).rowcount > 0
+
+    def chat_list(self, limit: int) -> list[dict]:
+        rows = self._all(
+            "SELECT c.id, c.title, c.created, c.updated, (SELECT COUNT(*) FROM chat_messages m WHERE m.conversation_id = c.id) AS messages "
+            "FROM chat_conversations c ORDER BY c.updated DESC, "
+            "(SELECT MAX(m.id) FROM chat_messages m WHERE m.conversation_id = c.id) DESC LIMIT ?", (limit,))  # ties: the newest message
+        return [dict(r) for r in rows]
+
+    def chat_messages(self, conversation_id: str, limit: int) -> list[dict]:
+        rows = self._all("SELECT role, text, ts, spoken, meta FROM chat_messages WHERE conversation_id = ? ORDER BY id LIMIT ?",
+                         (conversation_id, limit))
+        return [dict(r) for r in rows]
+
+    def chat_delete(self, conversation_id: str | None = None, older_than: float | None = None) -> int:
+        """One conversation, every conversation (None), or those not used since older_than. Returns how many."""
+        with self._lock:
+            if conversation_id is not None:
+                ids = [conversation_id]
+            elif older_than is not None:
+                ids = [r[0] for r in self._conn.execute("SELECT id FROM chat_conversations WHERE updated < ?", (older_than,))]
+            else:
+                ids = [r[0] for r in self._conn.execute("SELECT id FROM chat_conversations")]
+            for i in ids:
+                self._conn.execute("DELETE FROM chat_messages WHERE conversation_id = ?", (i,))
+            gone = sum(self._conn.execute("DELETE FROM chat_conversations WHERE id = ?", (i,)).rowcount for i in ids)
+            self._conn.commit()
+            return gone
+
     def get_setting(self, key: str, default: str | None = None) -> str | None:
         rows = self._all("SELECT value FROM settings WHERE key = ?", (key,))
         return rows[0]["value"] if rows else default

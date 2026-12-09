@@ -212,10 +212,45 @@ export interface JarvisReply {
   /** Stage 2.4, spoken questions only: the words the laptop heard, and where to fetch the spoken reply (or null). */
   heard?: string;
   audio?: string | null;
+  /** Stage 2.5: shorter words to SAY (the reply is always shown in full), and the saved conversation's id. */
+  speech?: string;
+  history_id?: string;
+}
+
+/** Stage 2.5: JARVIS's saved conversations. */
+export interface HistorySettings {
+  enabled: boolean;
+  retention_days: number;
+}
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  messages: number;
+}
+export interface ConversationList extends HistorySettings {
+  conversations: ConversationSummary[];
+}
+export interface SavedMessage {
+  role: 'user' | 'jarvis';
+  text: string;
+  ts: number;
+  spoken: boolean;
+  intent?: string;
+  understood_by?: 'rules' | 'local_model' | 'cloud_model';
+  command_status?: string;
+}
+export interface SavedConversation {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  messages: SavedMessage[];
 }
 
 /** JARVIS's intelligence modes (Stage 2.3.4). */
-export type JarvisMode = 'local' | 'cloud' | 'auto' | 'rules';
+export type JarvisMode = 'local' | 'cloud' | 'auto' | 'rules' | 'smart';
 
 /** How one model is. The server never sends a key, a prompt or an error's text. */
 export interface ModelSummary {

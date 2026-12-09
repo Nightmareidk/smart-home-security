@@ -42,8 +42,19 @@ export async function modeChecks(ctx) {
     await page.click('button', 'Send');
   };
   const notes = (words) => page.eval(`document.body.innerText.split(${JSON.stringify(words)}).length - 1`);
+
+  // Stage 2.5: the modes are in Settings → Developer options, and the Jarvis screen shows two dots instead of a mode line.
+  const developer = async () => {
+    const shown = () => page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => ['Developer options', 'Hide developer options'].includes(e.getAttribute('aria-label')))`);
+    await until('the Jarvis AI settings', shown);
+    if (await page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => e.getAttribute('aria-label') === 'Developer options')`)) {
+      await page.click('button', 'Developer options');
+    }
+  };
+  const seeDots = (wanted) => until(`the AI dots ${wanted}`, async () => wanted.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`)));
   /** Chooses a mode in Settings, as a person would, and waits for the server's confirmation. */
   const choose = async (title, { confirm = false } = {}) => {
+    await developer();
     await page.click('radio', title);
     if (confirm) {
       await see(new RegExp(`Before you use ${title}`));
@@ -59,7 +70,8 @@ export async function modeChecks(ctx) {
       await restart({ settings: BOTH, cloud: true });
       await normal();
       await open('/settings');
-      await see(/Jarvis intelligence.*Local AI Selected Qwen3 1\.7B.*Cloud AI GPT-OSS 20B through Groq.*Automatic Local first.*Built-in rules only/i);
+      await developer();
+      await see(/Jarvis AI.*Local AI Selected Qwen3 1\.7B.*Cloud AI GPT-OSS 20B through Groq.*Automatic Local first.*Built-in rules only/i);
       await see(/Local AI · Qwen3 1\.7B (Ready|Not used yet|Starting).*Cloud AI · GPT-OSS 20B Set up · not used yet/);
       const [, cloudBefore] = await counts();
       await page.click('radio', 'Cloud AI');
@@ -70,7 +82,7 @@ export async function modeChecks(ctx) {
       await page.shot('settings-intelligence-phone', { fullPage: true });
       assert((await mode()).selected === 'cloud', 'the server does not have the new mode');
       await open('/jarvis');
-      await see('Mode: Cloud AI');
+      await seeDots(/^Local AI: off \| Cloud AI: (available|not checked yet)$/);
       const [localBefore] = await counts();
       await type('How balmy is it in there?');
       await see(/The temperature is 24\.1°C\. It was last updated (just now|\d seconds? ago)\. Understood by the cloud AI · facts from the house sensors/);
@@ -81,6 +93,7 @@ export async function modeChecks(ctx) {
     await check('I11 cloud back to local, and both give word for word the same answer', async () => {
       const byCloud = await say('how balmy is it in there');
       await open('/settings');
+      await developer();
       await see(/Cloud AI Selected/);
       await choose('Local AI'); // no privacy text: nothing leaves the laptop
       const [, cloudBefore] = await counts();
@@ -93,7 +106,7 @@ export async function modeChecks(ctx) {
     await check('I12 automatic mode asks the ready local AI first and leaves the cloud alone', async () => {
       await choose('Automatic', { confirm: true }); // it may use the cloud here, so the privacy text comes first
       await open('/jarvis');
-      await see('Mode: Automatic · local first, cloud fallback permitted');
+      await seeDots(/^Local AI: (available|not checked yet) \| Cloud AI: (available|not checked yet)$/);
       const [localBefore, cloudBefore] = await counts();
       const r = await say('how balmy is it in there');
       assert(r.understood_by === 'local_model' && !r.fallback && TOASTY.test(r.reply), JSON.stringify(r));
@@ -139,14 +152,17 @@ export async function modeChecks(ctx) {
       await restart({ settings: BOTH, cloud: true });
       await normal();
       await open('/jarvis');
-      await see('Mode: Local AI');
+      await seeDots(/^Local AI: (available|not checked yet) \| Cloud AI: off$/);
       await type('How balmy is it in there?');
       await see(/Understood by the local AI · facts from the house sensors/);
-      await page.click('button', 'Jarvis intelligence. Mode: Local AI. Change in Settings');
-      await see(/Jarvis intelligence.*Local AI Selected/i);
+      await page.click('tab', 'Home'); // Stage 2.5: no mode button on the Jarvis screen; Settings from Home keeps the chat
+      await page.click('button', 'Settings');
+      await developer();
+      await see(/Local AI Selected/i);
       await choose('Cloud AI', { confirm: true });
       await page.click('button', 'Close');
-      await see('Mode: Cloud AI');
+      await page.click('tab', 'Jarvis');
+      await seeDots(/^Local AI: off \| Cloud AI: (available|not checked yet)$/);
       await type('How balmy is it in there?');
       await see(/Understood by the cloud AI · facts from the house sensors/);
       assert((await notes('Understood by the local AI')) === 1 && (await notes('Understood by the cloud AI')) === 1, 'an earlier answer was labelled again');
@@ -167,14 +183,16 @@ export async function modeChecks(ctx) {
       assert(info.providers.cloud.problem === 'rate_limited' && info.providers.cloud.usage.rate_limited >= 2, JSON.stringify(info.providers.cloud));
       assert((await counts())[1] === cloudBefore, 'the cloud was asked again during its wait');
       await open('/settings');
+      await developer();
       await see(/Cloud AI · GPT-OSS 20B Usage limit reached · try again later/);
     });
 
     await check('I17 rules only: no model is asked, commands still work, and the choice is kept after a restart', async () => {
       await open('/settings');
+      await developer();
       await choose('Built-in rules only');
       await open('/jarvis');
-      await see('Mode: Built-in rules only');
+      await seeDots(/^Local AI: off \| Cloud AI: off$/);
       const before = await counts();
       const r = await say('how balmy is it in there');
       assert(r.reply === UNKNOWN && r.understood_by === 'rules', JSON.stringify(r));
@@ -188,7 +206,7 @@ export async function modeChecks(ctx) {
       assert(info.selected === 'rules' && info.stored === 'rules' && info.configured === 'local', JSON.stringify(info));
       await normal();
       await open('/jarvis');
-      await see('Mode: Built-in rules only');
+      await seeDots(/^Local AI: off \| Cloud AI: off$/);
     });
 
     await check('I18 with neither model able to answer, Jarvis says so, and then the local AI comes back by itself', async () => {
@@ -205,6 +223,7 @@ export async function modeChecks(ctx) {
       await server('/api/actuators/fan', { action: 'on' });
       await until('the fan command', async () => commands().some(([topic]) => topic === 'home/actuator/fan/command'));
       await open('/settings');
+      await developer();
       await see(/Local AI · Qwen3 1\.7B (Not running · start Ollama|Starting).*Usage limit reached/);
       await startFakeOllama();
       let back = null;
@@ -221,7 +240,7 @@ export async function modeChecks(ctx) {
       await restart({ settings: { ...BOTH, HOME_LLM_MODE: 'auto', HOME_LLM_AUTO_CLOUD_FALLBACK_ALLOWED: 'false' }, cloud: true });
       await normal();
       await open('/jarvis');
-      await see('Mode: Automatic · local only, cloud fallback disabled');
+      await seeDots(/Cloud AI: off$/);
       await stop('fake-ollama');
       const cloudBefore = (await cloudAsked()).length;
       const r = await say('how balmy is it in there');
@@ -236,12 +255,13 @@ export async function modeChecks(ctx) {
       await restart({ settings: { ...BOTH, HOME_LLM_CLOUD_ALLOWED: 'false', HOME_LLM_MODE_CHANGES_PER_MINUTE: '2' }, cloud: true });
       await normal();
       assert((await put({ mode: 'local' }, null)).status === 401 && (await put({ mode: 'local' }, 'wrong-token')).status === 401, 'no token');
-      for (const body of [{ mode: 'smart' }, { mode: 'cloud', cloud_allowed: true }, { mode: 'cloud', api_key: 'gsk_x' }, {}]) {
+      for (const body of [{ mode: 'clever' }, { mode: 'cloud', cloud_allowed: true }, { mode: 'cloud', api_key: 'gsk_x' }, {}]) {
         assert((await put(body)).status === 422, JSON.stringify(body));
       }
       const cloud = await put({ mode: 'cloud' });
       assert(cloud.status === 403 && cloud.body.reason === 'cloud_not_allowed', JSON.stringify(cloud));
       await open('/settings');
+      await developer();
       await see(/Cloud AI GPT-OSS 20B through Groq Requires internet\. Eligible questions are sent to Groq\. Cloud processing is not allowed on the server \(HOME_LLM_CLOUD_ALLOWED\)\./);
       const disabled = await page.eval(`[...document.querySelectorAll('[role="radio"]')].find((e) => e.getAttribute('aria-label') === 'Cloud AI')?.getAttribute('aria-disabled')`);
       assert(disabled === 'true', `the cloud choice is not disabled: ${disabled}`);
@@ -263,6 +283,7 @@ export async function modeChecks(ctx) {
         for (const width of [320, 360, 390, 768, 1280]) {
           await page.size(width, 800);
           await open('/settings');
+          await developer();
           await see(/Local AI Selected/);
           await page.click('radio', 'Cloud AI'); // with the privacy text open, the longest the section gets
           await see(/Before you use Cloud AI/);
@@ -270,14 +291,12 @@ export async function modeChecks(ctx) {
           if ([320, 1280].includes(width)) await page.shot(`size-${width}-settings-intelligence`, { fullPage: true });
           await page.click('button', 'Cancel');
           await open('/jarvis');
-          await see('Mode: Local AI');
-          // Only what this stage added: the example chips under the chat scroll sideways on purpose, and were there before.
-          const button = await page.eval(`(() => {
-            const e = [...document.querySelectorAll('[role="button"]')].find((e) => (e.getAttribute('aria-label') || '').startsWith('Jarvis intelligence.'));
-            const b = e.getBoundingClientRect();
-            return { left: b.left, right: b.right, height: b.height, width: innerWidth };
-          })()`);
-          if (button.left < -0.5 || button.right > button.width + 0.5 || button.height < 47.5) problems.push(`${width}px /jarvis: the mode line ${JSON.stringify(button)}`);
+          await seeDots(/^Local AI: (available|not checked yet) \| Cloud AI: off$/);
+          // Stage 2.5: the header buttons and the two AI dots instead of the mode line. The example chips under the chat
+          // scroll sideways on purpose, and were there before.
+          const buttons = await page.eval(`[...document.querySelectorAll('[role="button"]')].filter((e) => ['Conversation history', 'New conversation'].includes(e.getAttribute('aria-label'))).map((e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, height: b.height, width: innerWidth }; })`);
+          if (buttons.length !== 2) problems.push(`${width}px /jarvis: header buttons ${buttons.length}`);
+          for (const button of buttons) if (button.left < -0.5 || button.right > button.width + 0.5 || button.height < 47.5) problems.push(`${width}px /jarvis: a header button ${JSON.stringify(button)}`);
           if (await page.eval('document.documentElement.scrollWidth > innerWidth')) problems.push(`${width}px /jarvis: the page scrolls sideways`);
         }
       } finally {

@@ -8,6 +8,11 @@ HERE = Path(__file__).resolve().parent
 MODELS = HERE / "models"
 VOICE = MODELS / "piper" / "en_US-lessac-medium.onnx"
 SAMPLE_RATE = 16000
+# Stage 2.5: the house's own words, given to Whisper as context. In a comparison on synthetic speech (tests/asr_compare.py)
+# this made base.en hear 142 of 150 sentences exactly instead of 135 (noisy: 45 instead of 40), as well as small.en with
+# the same words, at a third of its time (0.5 s instead of 1.6 s) and with less memory. So base.en stays.
+HOUSE_WORDS = ("Jarvis, turn on the fan, turn off the light, grow light, humidifier, heater, water the plants, lock the front "
+               "door, temperature, humidity, air quality, soil moisture, alerts, yesterday, average, highest.")
 
 
 def resample(audio: np.ndarray, from_rate: int, to_rate: int = SAMPLE_RATE) -> np.ndarray:
@@ -20,14 +25,17 @@ def resample(audio: np.ndarray, from_rate: int, to_rate: int = SAMPLE_RATE) -> n
 class Transcriber:
     """Speech to text with Whisper, on this laptop. English by default."""
 
-    def __init__(self, size: str = "base.en"):
+    def __init__(self, size: str = "base.en", prompt: str | None = HOUSE_WORDS):
         from faster_whisper import WhisperModel
+
+        self.prompt = prompt
 
         self.model = WhisperModel(size, device="cpu", compute_type="int8", download_root=str(MODELS / "whisper"))
 
     def transcribe(self, audio_int16: np.ndarray) -> str:
         audio = audio_int16.astype(np.float32) / 32768.0
-        segments, _ = self.model.transcribe(audio, language="en", beam_size=1, vad_filter=True, condition_on_previous_text=False)
+        segments, _ = self.model.transcribe(audio, language="en", beam_size=1, vad_filter=True, condition_on_previous_text=False,
+                                            initial_prompt=self.prompt)
         return " ".join(s.text.strip() for s in segments).strip()
 
 

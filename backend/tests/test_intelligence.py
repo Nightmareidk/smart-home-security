@@ -132,7 +132,7 @@ def run(loop):
     ("enabled", "mode", "provider", "expected"),
     [
         (False, None, "ollama", "rules"), (False, "cloud", "groq", "rules"), (False, "auto", "ollama", "rules"),
-        (True, None, "ollama", "local"), (True, None, "groq", "cloud"),  # older settings, as before the modes
+        (True, None, "ollama", "smart"), (True, None, "groq", "cloud"),  # Stage 2.5: smart is the default (was local)
         (True, "auto", "groq", "auto"), (True, "rules", "groq", "rules"), (True, "local", "groq", "local"), (True, "cloud", "ollama", "cloud"),
     ],
 )
@@ -146,11 +146,11 @@ def test_the_defaults_keep_everything_off_and_inside_the_8_second_limit():
     assert (s.llm_enabled, s.llm_mode, s.llm_cloud_allowed, s.llm_auto_cloud_fallback_allowed) == (False, None, False, False)
     assert s.configured_mode() == "rules" and make_intelligence(s) is None
     assert s.llm_request_budget_seconds == 6.0 and s.llm_auto_local_seconds == 2.5 and s.llm_auto_min_cloud_seconds == 2.0
-    # Local is the default when the models are turned on.
-    assert Settings(_env_file=None, llm_enabled=True).configured_mode() == "local"
+    # Stage 2.5: smart routing is the default when the models are turned on (it was local).
+    assert Settings(_env_file=None, llm_enabled=True).configured_mode() == "smart"
 
 
-@pytest.mark.parametrize("bad", ["smart", "LOCAL", "cloud-first", "both", "1"])
+@pytest.mark.parametrize("bad", ["clever", "LOCAL", "cloud-first", "both", "1"])  # "smart" is a mode since Stage 2.5
 def test_an_unknown_mode_in_the_settings_is_refused(bad):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, llm_mode=bad)
@@ -159,7 +159,7 @@ def test_an_unknown_mode_in_the_settings_is_refused(bad):
 def test_an_empty_mode_in_the_settings_means_not_set(monkeypatch):
     monkeypatch.setenv("HOME_LLM_MODE", "  ")
     monkeypatch.setenv("HOME_LLM_ENABLED", "true")
-    assert Settings(_env_file=None).llm_mode is None and Settings(_env_file=None).configured_mode() == "local"
+    assert Settings(_env_file=None).llm_mode is None and Settings(_env_file=None).configured_mode() == "smart"  # Stage 2.5
 
 
 @pytest.mark.parametrize("name", ["llm_request_budget_seconds", "llm_auto_local_seconds", "llm_auto_min_cloud_seconds"])
@@ -171,7 +171,7 @@ def test_no_time_setting_can_reach_the_apps_8_seconds(name, value):
 
 def test_what_each_mode_needs(run):
     everything = brain()
-    assert {m: everything.refusal(m) for m in MODES} == {"local": None, "cloud": None, "auto": None, "rules": None}
+    assert {m: everything.refusal(m) for m in MODES} == {"local": None, "cloud": None, "auto": None, "rules": None, "smart": None}
     assert everything.fallback_refusal() is None
     no_cloud = brain(llm_cloud_allowed=False)
     assert no_cloud.refusal("cloud") == "cloud_not_allowed" and no_cloud.refusal("auto") is None and no_cloud.refusal("local") is None
@@ -182,7 +182,7 @@ def test_what_each_mode_needs(run):
     assert no_fallback.refusal("cloud") is None and no_fallback.refusal("auto") is None
     assert no_fallback.fallback_refusal() == "fallback_not_allowed"
     off = Intelligence(Settings(_env_file=None), local=local(), cloud=cloud())
-    assert [off.refusal(m) for m in MODES] == ["llm_disabled", "llm_disabled", "llm_disabled", None]
+    assert [off.refusal(m) for m in MODES] == ["llm_disabled", "llm_disabled", "llm_disabled", None, "llm_disabled"]
 
 
 def test_a_missing_cloud_key_does_not_stop_the_local_ai(run):

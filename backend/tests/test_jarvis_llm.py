@@ -198,6 +198,7 @@ EXPECTED_INTENTS = {
     ("get_connectivity_status", "none"): Intent("ask_connection"),
     ("get_connectivity_status", "mqtt"): Intent("ask_connection", reason="mqtt"),
     ("get_house_summary", "none"): Intent("ask_status"),
+    ("get_house_summary", "attention"): Intent("ask_status", reason="attention"),  # Stage 2.5 fix: what needs attention
 }
 
 

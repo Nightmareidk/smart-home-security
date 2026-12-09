@@ -224,6 +224,7 @@ export async function nluChecks(ctx) {
     await check('N16 a mode chosen in Settings decides where the next weak question goes, without a restart', async () => {
       await put('local');
       await open('/settings');
+      if (await page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => e.getAttribute('aria-label') === 'Developer options')`)) await page.click('button', 'Developer options'); // Stage 2.5
       await see(/Local AI Selected/);
       await page.click('radio', 'Cloud AI');
       await see(/Before you use Cloud AI/);

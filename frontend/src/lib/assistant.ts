@@ -133,3 +133,24 @@ export function suggestionsOf(reply: JarvisReply): string[] {
     .map((s) => s.trim())
     .slice(0, 3);
 }
+
+// ---------------------------------------------------------------- the two AI dots (Stage 2.5)
+/** ok: available (checked); down: not available now; off: not used (turned off, not allowed, or not chosen); unknown:
+ * not checked yet (the cloud is only known to work after it answered once). */
+export type Dot = 'ok' | 'down' | 'off' | 'unknown';
+
+export function aiDots(status: JarvisStatus | null | undefined): { local: Dot; cloud: Dot } {
+  const mode = status?.mode;
+  if (!mode || !mode.llm_enabled || !mode.providers) return { local: 'off', cloud: 'off' };
+  const dot = (state: string | undefined): Dot => (state === 'ready' ? 'ok' : state === 'unavailable' ? 'down' : 'unknown');
+  const usesLocal = mode.selected !== 'cloud' && mode.selected !== 'rules';
+  const usesCloud =
+    mode.selected === 'cloud' || (mode.selected === 'smart' && mode.cloud_allowed) || (mode.selected === 'auto' && mode.auto_cloud_fallback);
+  const cloudBlocked = mode.modes.cloud?.reason === 'cloud_not_allowed' || mode.modes.cloud?.reason === 'no_key';
+  return {
+    local: usesLocal ? dot(mode.providers.local.state) : 'off',
+    cloud: usesCloud && !cloudBlocked ? dot(mode.providers.cloud.state) : 'off',
+  };
+}
+
+export const DOT_WORDS: Record<Dot, string> = { ok: 'available', down: 'unavailable', off: 'off', unknown: 'not checked yet' };

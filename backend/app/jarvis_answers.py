@@ -4,6 +4,8 @@ Each function takes facts from house_tools.py and returns a sentence. Nothing he
 so the facts and the words can be tested separately. The voice program reads these answers aloud, so they are
 plain sentences, with the most important one first.
 """
+import re
+
 DEVICES = {
     "light": "light",
     "growlight": "grow light",
@@ -916,3 +918,114 @@ PROPOSAL_EXPIRED = "That request was more than 30 seconds ago, so I have not don
 
 def proposal_question(why: str, action: str, exact: str, seconds: float) -> str:
     return f'{why}Do you want me to {action}? Say "yes" within {int(seconds)} seconds to confirm, or "no".'
+
+
+# ---------------------------------------------------------------- small talk (Stage 2.5)
+# Short and friendly. Never "everything is fine": only a real question to the house can say how it is.
+SMALL_TALK = {
+    "greeting": "Hello! I'm Jarvis. Ask me about the house, or give me a command.",
+    "how_are_you": "I'm working well, thanks for asking. How can I help with the house?",
+    "afternoon": "Good afternoon! How can I help?",
+    "evening": "Good evening! How can I help?",
+    "night": "Good night! Alerts will still reach the app while you sleep.",
+    "thanks": "You're welcome!",
+    "who": "I'm Jarvis, the assistant of this smart home. I can tell you about the sensors and the saved history, and "
+           "switch devices when you ask. I never unlock the door.",
+    "bye": "Goodbye! I'm here whenever you need me.",
+}
+
+
+def small_talk(key: str, now: float, zone) -> str:
+    """The reply to a bit of small talk. "Good morning" in the evening gets the right greeting back."""
+    from datetime import datetime
+
+    if key == "morning":
+        hour = datetime.fromtimestamp(now, zone).hour
+        return "Good morning! How can I help?" if hour < 12 else \
+            "Good morning! (It's already " + ("afternoon" if hour < 18 else "evening") + " here.) How can I help?"
+    return SMALL_TALK[key]
+
+
+# ---------------------------------------------------------------- what is SPOKEN (Stage 2.5)
+# The screen always shows the whole answer. Speech is shorter: the details a listener does not need are left out, and at
+# most SPOKEN_SENTENCES sentences are said. Anything about a danger, fire, gas or the alarm is always said in full.
+SPOKEN_SENTENCES, SPOKEN_CHARS = 3, 260
+SPOKEN_IN_FULL = re.compile(r"\b(?:danger|fire|flame|gas|smoke|critical|alarm|intruder|outdated|cannot unlock)\b", re.I)
+SPOKEN_LEFT_OUT = re.compile(
+    r"^(?:It was last updated (?:just now|1 second ago|\d+ seconds ago)\.|That value was recorded \d+ times.*|"
+    r"Try asking .*|This report cannot show .*|That does not prove that nothing happened.*)$"
+)
+
+
+def spoken(text: str) -> str:
+    if SPOKEN_IN_FULL.search(text):
+        return text
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"(])", text.strip()) if not SPOKEN_LEFT_OUT.match(s)]
+    said: list[str] = []
+    for s in sentences:
+        if said and (len(said) >= SPOKEN_SENTENCES or len(" ".join([*said, s])) > SPOKEN_CHARS):
+            break
+        said.append(s)
+    return " ".join(said) or text
+
+
+# ---------------------------------------------------------------- what needs attention (Stage 2.5 fix)
+# "Is anything unusual that needs my attention?", "what should I deal with first?": the house's own facts, most important
+# first, each with what would help. Only facts from the house tools; a suggestion is words only (JARVIS never acts on it).
+# These ranges only decide what to MENTION as unusual. They are not alarm limits, and change no warning.
+UNUSUAL = {"temperature": (16.0, 30.0), "humidity": (25.0, 75.0), "air_quality": (50.0, 101.0)}
+NOTHING_UNUSUAL = ("I found nothing unusual in the latest readings: no danger, no open warnings, no dry plants, and the "
+                   "temperature, humidity and air quality are in the usual range. That does not prove that nothing is "
+                   "wrong: not every problem has a sensor.")
+
+
+def attention(house: dict) -> str:
+    fire, alerts, env = house["fire_and_gas"], house["alerts"], house["environment"]
+    dangers = _dangers(fire)
+    items: list[str] = [*dangers, *_critical(alerts)]  # a danger is always the very first words
+    connected = house["connectivity"]["mqtt"]["status"] == "connected"
+    if not connected:
+        items.append(f"{NO_BROKER[0].upper()}{NO_BROKER[1:]}, so I cannot check the sensors, devices or door now.")
+    readings, risk = env["readings"], env["mold"]
+    if risk["status"] == "risk":
+        items.append(f"{_mold_risk(risk)} Switching on the fan or opening a window helps.")
+    dry = [p for p in house["plants"]["plants"] if p["status"] == "fresh" and p["below_dry_limit"]]
+    if dry:
+        which = join([f"plant {p['plant']} ({p['value']:g}%)" for p in dry])
+        items.append(f"{'A plant is' if len(dry) == 1 else 'Some plants are'} dry: {which}. Say \"water the plants\" to water them.")
+    stale = [HISTORY_NAMES[n] for n in UNUSUAL if connected and readings.get(n) and readings[n]["status"] != "fresh"]
+    for name, (low, high) in UNUSUAL.items():
+        r = readings.get(name)
+        if not r or r["status"] != "fresh" or r["value"] is None:
+            continue
+        v = r["value"]
+        if name == "temperature" and v > high:
+            items.append(f"It is warm: {v:g}°C. The fan can help.")
+        elif name == "temperature" and v < low:
+            items.append(f"It is cold: {v:g}°C. The heater can help.")
+        elif name == "humidity" and v > high and risk["status"] != "risk":
+            items.append(f"The humidity is high: {v:g}%. The fan can help, and it prevents mold.")
+        elif name == "humidity" and v < low:
+            items.append(f"The air is dry: {v:g}% humidity. The humidifier can help.")
+        elif name == "air_quality" and v < low:
+            items.append(f"The air quality is poor: {v:g} out of 100. Airing the room helps.")
+    door_now = house["door"]
+    if connected and door_now["status"] == "reported" and door_now["state"] == "unlocked":
+        items.append("The front door is unlocked. Say \"lock the door\" to lock it.")
+    items += _boards([b for b in house["connectivity"]["boards"] if b["status"] in ("offline", "conflicting")]) if connected else []
+    if stale:
+        items.append(f"I have no current {join(stale, 'or')} reading: the last one is outdated or missing.")
+    warnings = [t for t in alerts["types"] if t["severity"] == "warning"]
+    if warnings:
+        n = sum(t["count"] for t in warnings)
+        kinds = join([f"{t['count']} {ALERT_TYPES.get(t['type'], t['type'].replace('_', ' '))}" for t in warnings])
+        items.append(f"There {'is' if n == 1 else 'are'} {count(n, 'open warning')} ({kinds}). You can review and acknowledge "
+                     "them on the Alerts screen.")
+    if not house["security"]["armed"]:
+        items.append("Security is not armed (needed only when nobody is home).")
+    limits = _limits(house["unconfirmed"], alerts, dangers)  # never a promise that the house is safe
+    serious = [i for i in items if not i.startswith("Security is not armed")]
+    uncertain = [line for line in limits if line.startswith("I cannot confirm")]  # not the general "cannot prove" line
+    if not serious and not uncertain:
+        return NOTHING_UNUSUAL + (" Security is not armed." if not house["security"]["armed"] else "")
+    return " ".join([*items, *limits])

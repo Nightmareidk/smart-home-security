@@ -33,7 +33,7 @@ export async function cloudChecks(ctx) {
       await restart({ settings: { ...CLOUD, HOME_LLM_CLOUD_ALLOWED: 'false' }, cloud: true });
       await normal();
       await open('/jarvis');
-      await see(/Cloud processing disabled · using built-in rules/);
+      await until('the cloud AI dot is off', async () => /Cloud AI: off/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`))); // Stage 2.5: the two AI dots
       const r = await say('how balmy is it in there');
       assert(r.reply.startsWith('Sorry, I did not understand that, and the cloud AI is not allowed in the settings') && r.understood_by === 'rules', r.reply);
       const rules = await say('what is the temperature');
@@ -48,10 +48,11 @@ export async function cloudChecks(ctx) {
       await restart({ settings: CLOUD, cloud: true });
       await normal();
       await open('/jarvis');
-      await see(/Cloud AI on · questions may be sent to Groq/); // not "available": nothing has been asked yet
+      // Stage 2.5: two dots instead of the model line. Not "available" yet: nothing has been asked.
+      await until('the cloud dot', async () => /Cloud AI: not checked yet/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`)));
       await type('How balmy is it in there?');
       await see(/The temperature is 24\.1°C\. It was last updated (just now|\d seconds? ago)\. Understood by the cloud AI · facts from the house sensors/);
-      await see(/Cloud AI available · questions may be sent to Groq/);
+      await until('the cloud dot turns green', async () => /Cloud AI: available/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`)));
       await page.shot('jarvis-cloud-ai-answer-phone');
       const requests = await sent();
       assert(requests.length === 1 && requests[0].key_ok && requests[0].question === 'How balmy is it in there?', JSON.stringify(requests.map((r) => r.question)));
@@ -126,7 +127,7 @@ export async function cloudChecks(ctx) {
       assert(status.state === 'unavailable' && status.problem === 'rate_limited' && status.usage.rate_limited === 2, JSON.stringify(status));
       commands().length = 0;
       await open('/jarvis');
-      await see(/Cloud usage limit reached · using built-in rules/);
+      await until('the cloud AI dot turns red', async () => /Cloud AI: unavailable/.test(await page.eval(`[...document.querySelectorAll('[aria-label^="Local AI:"], [aria-label^="Cloud AI:"]')].map((e) => e.getAttribute('aria-label')).join(' | ')`))); // Stage 2.5: the two AI dots
       await type('Turn on the fan');
       await see(/I sent the command to turn on the fan\. It is not confirmed yet\./);
       await until('the fan command at the board', async () => commands().some(([topic, payload]) => topic === 'home/actuator/fan/command' && payload.action === 'on'));

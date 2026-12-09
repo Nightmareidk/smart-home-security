@@ -32,10 +32,18 @@ export function modeOptions(info: JarvisModeInfo | null): ModeOption[] {
         : 'Uses only the local AI here: automatic cloud fallback is not permitted on the server.',
     },
     { mode: 'rules', title: 'Built-in rules only', model: 'No language model', description: 'No language model requests.' },
+    {
+      mode: 'smart',
+      title: 'Smart (recommended)',
+      model: 'Jarvis chooses',
+      description: info?.cloud_allowed
+        ? `The local AI first; ${cloudName(info)} for complex questions, and each one when the other cannot answer.`
+        : 'The local AI only: cloud processing is not allowed on the server.',
+    },
   ];
 }
 
-export const MODE_TITLES: Record<JarvisMode, string> = { local: 'Local AI', cloud: 'Cloud AI', auto: 'Automatic', rules: 'Built-in rules only' };
+export const MODE_TITLES: Record<JarvisMode, string> = { local: 'Local AI', cloud: 'Cloud AI', auto: 'Automatic', rules: 'Built-in rules only', smart: 'Smart' };
 
 /** Why a mode cannot be chosen. Only the server's settings can change this, never the app. */
 export function whyNot(reason: string | null | undefined): string | null {
@@ -56,7 +64,7 @@ export function whyNot(reason: string | null | undefined): string | null {
 
 /** Choosing this mode can send questions to the cloud, so the person must read what that means first. */
 export function needsPrivacyConfirmation(mode: JarvisMode, info: JarvisModeInfo | null): boolean {
-  return mode === 'cloud' || (mode === 'auto' && !!info?.auto_cloud_fallback);
+  return mode === 'cloud' || (mode === 'auto' && !!info?.auto_cloud_fallback) || (mode === 'smart' && !!info?.cloud_allowed);
 }
 
 export function privacyText(mode: JarvisMode, info: JarvisModeInfo | null): string {
@@ -64,6 +72,8 @@ export function privacyText(mode: JarvisMode, info: JarvisModeInfo | null): stri
   const when =
     mode === 'cloud'
       ? `Questions that the built-in rules do not understand will be sent to ${where} over the internet.`
+      : mode === 'smart'
+      ? `Complex questions that the built-in rules do not understand, and questions the local AI cannot answer, may be sent to ${where} over the internet.`
       : `When the local AI cannot answer, a question that the built-in rules do not understand may be sent to ${where} over the internet.`;
   return (
     `${when} Only the question's words are sent: never sensor readings, camera images, names, passwords or earlier questions. ` +

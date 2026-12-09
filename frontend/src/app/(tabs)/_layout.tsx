@@ -20,6 +20,8 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+        // Android (fix after phone testing): the tab bar would stay between the keyboard and the Jarvis input row.
+        tabBarHideOnKeyboard: true,
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline', 'home') }} />
       <Tabs.Screen name="security" options={{ title: 'Security', tabBarIcon: icon('shield-outline', 'shield') }} />

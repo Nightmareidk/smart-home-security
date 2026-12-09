@@ -99,7 +99,7 @@ class Settings(BaseSettings):
     # Intelligence modes (Stage 2.3.4, docs/JARVIS_LLM.md): local, cloud, auto (local first) or rules. This is only the
     # starting mode: the app can change it, and its choice is saved, but only to a mode these settings allow.
     # Empty: taken from llm_provider as before (ollama: local, groq: cloud). llm_enabled=false always means rules.
-    llm_mode: Literal["local", "cloud", "auto", "rules"] | None = None
+    llm_mode: Literal["local", "cloud", "auto", "rules", "smart"] | None = None
     # Automatic mode may send a question to the cloud when the local AI cannot answer, only when this AND
     # llm_cloud_allowed are true. Explicit cloud mode does not need it.
     llm_auto_cloud_fallback_allowed: bool = False
@@ -124,7 +124,8 @@ class Settings(BaseSettings):
         """The mode from these settings: before anything chosen in the app. Precedence is described in JARVIS_LLM.md."""
         if not self.llm_enabled:
             return "rules"
-        return self.llm_mode or ("cloud" if self.llm_provider == "groq" else "local")
+        # Stage 2.5: "smart" (JARVIS chooses per question) unless a mode is set, or only the cloud provider is named
+        return self.llm_mode or ("cloud" if self.llm_provider == "groq" else "smart")
 
     @field_validator("llm_mode", mode="before")
     @classmethod

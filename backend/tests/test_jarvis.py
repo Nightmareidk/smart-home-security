@@ -622,7 +622,8 @@ def test_alert_answers_say_what_they_cover(house):
     assert "The cam board went offline." in today.text
 
 
-@pytest.mark.parametrize("text", ["what did I just ask you", "what time is it", "goodnight", "what do you mean"])
+# Stage 2.5: "goodnight" is small talk now (a friendly reply that changes nothing), so another sentence replaces it
+@pytest.mark.parametrize("text", ["what did I just ask you", "what time is it", "what is the meaning of life", "what do you mean"])
 def test_other_questions_are_not_understood_and_change_nothing(loop, text):
     assert interpret(text).kind == "unknown"
     assert_nothing_happens(loop, text)

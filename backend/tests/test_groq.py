@@ -303,9 +303,11 @@ def test_the_local_model_request_is_exactly_as_before():
     d4a7561a6826a387 and 2252655723f12c08. These are the Stage 2.3.6 ones."""
     p = OllamaProvider(Settings(_env_file=None, llm_enabled=True))
     fingerprint = lambda value: hashlib.sha256(value.encode()).hexdigest()[:16]  # noqa: E731
-    assert fingerprint(llm.SYSTEM_PROMPT) == "5328369448a340ff"
-    assert fingerprint(json.dumps(llm.OUTPUT_SCHEMA, sort_keys=True)) == "0423b1c985fe2925"
-    assert fingerprint(json.dumps(p._question("is it chilly in there"), sort_keys=True)) == "0a782da5f2969d5e"
+    # Stage 2.5 fix (Android testing): the house summary's new "attention" focus, and "unsupported" no longer covers
+    # questions about this house's own condition. Was 5328369448a340ff, 0423b1c985fe2925, 0a782da5f2969d5e.
+    assert fingerprint(llm.SYSTEM_PROMPT) == "8d316fbf986b2bdf"
+    assert fingerprint(json.dumps(llm.OUTPUT_SCHEMA, sort_keys=True)) == "e860cba00221235b"
+    assert fingerprint(json.dumps(p._question("is it chilly in there"), sort_keys=True)) == "205eb60bb11e69d3"
 
 
 # ---------------------------------------------------------------- what comes back

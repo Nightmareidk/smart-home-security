@@ -36,7 +36,7 @@ const SPY = `(() => {
 })()`;
 
 export async function memoryChecks(ctx) {
-  const { page, check, assert, server, see, restart, normal, open, tab, commands, problemsOnPage } = ctx;
+  const { page, check, assert, server, see, until, restart, normal, open, tab, commands, problemsOnPage } = ctx;
   if (process.env.ONLY && !/T/.test(process.env.ONLY)) return;
   const chat = async (text, conversation) => (await server('/api/jarvis', conversation === undefined ? { text } : { text, conversation })).body;
   const put = async (m) => {
@@ -100,7 +100,7 @@ export async function memoryChecks(ctx) {
     await check('T3 the app keeps its conversation, says when it continued one, and starts a new one', async () => {
       await open('/jarvis');
       await page.eval(SPY);
-      await see('New conversation');
+      await until('the New conversation button', async () => page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => e.getAttribute('aria-label') === 'New conversation')`)); // Stage 2.5: an icon
       await type('What was the average temperature yesterday?');
       await see(AVERAGE);
       await type('and the highest?');
@@ -177,7 +177,7 @@ export async function memoryChecks(ctx) {
       await tab('Plants');
       await tab('Jarvis');
       await sleep(800);
-      assert(!(await page.text()).includes('New conversation'), 'the button is shown for an older server');
+      assert(!(await page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => e.getAttribute('aria-label') === 'New conversation')`)), 'the button is shown for an older server');
       await type('Is the fan on?');
       await see(/The fan was last reported as|a report about the fan/);
       const [body] = await sent();
@@ -188,9 +188,9 @@ export async function memoryChecks(ctx) {
       // Stage 2.4. The browser's pretend microphone plays a tone; the test server has no speech service, so the honest
       // answer is that speaking is not available. The real speech service is tested in ai/jarvis/tests.
       await open('/jarvis');
-      await see('New conversation');
+      await until('the New conversation button', async () => page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => e.getAttribute('aria-label') === 'New conversation')`)); // Stage 2.5: an icon
       await page.click('button', 'Speak to Jarvis');
-      await see('Listening… press Stop when you are done.');
+      await see(/Recording \d+s \(up to 15s\): press Stop to send/); // Stage 2.5
       await sleep(1200);
       await page.click('button', 'Stop and send what you said');
       await see(/Speaking to JARVIS from the phone is not available: the laptop's speech service is not running/);
@@ -202,6 +202,48 @@ export async function memoryChecks(ctx) {
       } finally {
         await page.size(390, 844);
       }
+    });
+
+    await check('T9 conversations are saved, listed, renamed, reopened without acting again, deleted and cleared', async () => {
+      // Stage 2.5. Text only; reopening shows the old messages and starts a NEW short memory.
+      await server('/api/jarvis/history', undefined); // the list exists
+      await fetch(url('demo') + '/api/jarvis/history', { method: 'DELETE', headers: { Authorization: `Bearer ${TOKEN}` } });
+      await open('/jarvis');
+      await until('the history button', async () => page.eval(`[...document.querySelectorAll('[role="button"]')].some((e) => e.getAttribute('aria-label') === 'Conversation history')`));
+      await type('What was the average temperature yesterday?');
+      await see(AVERAGE);
+      await type('I want the fan on');
+      await see(/Do you want me to turn on the fan?/);
+      await page.click('button', 'Conversation history');
+      await see(/Conversations.*What was the average temperature yesterday.*2 questions/);
+      await page.click('button', 'Rename What was the average temperature yesterday');
+      await page.eval(`(() => { const e = document.querySelector('[aria-label="New name for the conversation"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, 'Morning check'); e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await page.click('button', 'Save');
+      await see(/Morning check/);
+      await page.click('button', 'Start a new conversation');
+      await see("Hi, I'm Jarvis");
+      assert(!(await page.text()).includes(AVERAGE), 'the old messages are still shown after New conversation');
+      await page.click('button', 'Conversation history');
+      await page.click('button', 'Open: Morning check');
+      await see(/Earlier conversation, last used .*nothing in it is done again..*What was the average temperature yesterday?.*22°C/);
+      commands().length = 0;
+      await type('yes'); // the old "Do you want me to turn on the fan?" is never confirmed by reopening
+      await see('There is nothing waiting for a yes or no, so I have not done anything.');
+      await sleep(800);
+      assert(commands().length === 0, `a reopened conversation acted: ${JSON.stringify(commands())}`);
+      await page.click('button', 'Conversation history');
+      await see(/Morning check.*3 questions/);
+      await page.click('button', 'Delete Morning check');
+      await see('No saved conversations yet.');
+      await page.click('button', 'Close conversations');
+      await type('Is the fan on?');
+      await page.click('button', 'Conversation history');
+      await page.click('button', 'Clear all conversations');
+      await page.click('button', 'Press again to delete every saved conversation');
+      await see('No saved conversations yet.');
+      const left = (await server('/api/jarvis/history')).body.conversations;
+      assert(left.length === 0, JSON.stringify(left));
+      await page.click('button', 'Close conversations');
     });
   } finally {
     await stop('fake-ollama');

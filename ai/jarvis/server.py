@@ -17,19 +17,28 @@ class Conversation:
 
 def ask(server: str, token: str, text: str, conversation: Conversation | None = None) -> str:
     """Send a sentence to the house server and get Jarvis's answer back as text."""
+    return answer(server, token, text, conversation)["reply"]
+
+
+def answer(server: str, token: str, text: str, conversation: Conversation | None = None) -> dict:
+    """The whole answer: "reply" (to show or print) and "speech" (to say: shorter, since Stage 2.5; else the reply)."""
     with_memory = conversation is not None and conversation.supported
     try:
-        answer = _post(server, token, {"text": text, **({"conversation": conversation.id} if with_memory else {})})
+        # "spoken" (Stage 2.5): these words came from speech recognition, so a slightly misheard command may be proposed
+        # for a "yes". An older server refuses both fields: then every question is on its own, as before.
+        got = _post(server, token, {"text": text, **({"conversation": conversation.id, "spoken": True} if with_memory else {})})
     except urllib.error.HTTPError as e:
         if e.code == 422 and with_memory:
             conversation.supported = False  # a server from before Stage 2.3.7
-            return ask(server, token, text, conversation)
-        return "The server did not accept the token." if e.code == 401 else f"The house server had a problem ({e.code})."
+            return answer(server, token, text, conversation)
+        problem = "The server did not accept the token." if e.code == 401 else f"The house server had a problem ({e.code})."
+        return {"reply": problem, "speech": problem}
     except (urllib.error.URLError, TimeoutError):
-        return "I could not reach the house server."
-    if with_memory and isinstance(answer.get("conversation"), str) and ID.match(answer["conversation"]):
-        conversation.id = answer["conversation"]
-    return answer["reply"]
+        return {"reply": "I could not reach the house server.", "speech": "I could not reach the house server."}
+    if with_memory and isinstance(got.get("conversation"), str) and ID.match(got["conversation"]):
+        conversation.id = got["conversation"]
+    speech = got.get("speech")
+    return {"reply": got["reply"], "speech": speech if isinstance(speech, str) and speech else got["reply"]}
 
 
 def _post(server: str, token: str, body: dict) -> dict:

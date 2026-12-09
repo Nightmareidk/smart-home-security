@@ -5,13 +5,16 @@ import type {
   Alert,
   Analytics,
   AnalyticsRange,
+  ConversationList,
   CriticalPage,
+  HistorySettings,
   HomeSnapshot,
   JarvisMode,
   JarvisModeInfo,
   JarvisReply,
   JarvisStatus,
   LabResult,
+  SavedConversation,
   SilenceReason,
 } from './types';
 
@@ -32,6 +35,14 @@ const VOICE_TIMEOUT_MS = 20000;
 
 export function cleanBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
+}
+
+function voiceQuery(conversation?: string, history?: string): string {
+  const parts = [
+    ...(conversation === undefined ? [] : [`conversation=${encodeURIComponent(conversation)}`]),
+    ...(history === undefined ? [] : [`history=${encodeURIComponent(history)}`]),
+  ];
+  return parts.length ? `?${parts.join('&')}` : '';
 }
 
 export function createApi(baseUrl: string, token: string) {
@@ -96,13 +107,18 @@ export function createApi(baseUrl: string, token: string) {
     setArmed: (armed: boolean) => post('/api/armed', { armed }),
     /** conversation (Stage 2.3.7): "new" or the id the server sent back. Only for a server whose status has `memory`:
      * an older server refuses a field it does not know. */
-    jarvis: (text: string, conversation?: string) =>
-      post<JarvisReply>('/api/jarvis', conversation === undefined ? { text } : { text, conversation }),
+    /** history (Stage 2.5): "new" or the saved conversation's id, to save this question and answer; left out: not saved. */
+    jarvis: (text: string, conversation?: string, history?: string) =>
+      post<JarvisReply>('/api/jarvis', {
+        text,
+        ...(conversation === undefined ? {} : { conversation }),
+        ...(history === undefined ? {} : { history }),
+      }),
     jarvisStatus: () => request<JarvisStatus>('/api/jarvis/status'),
     /** Stage 2.4: a recording from the phone's microphone (push to talk). The server turns it into words with the
      * laptop's Whisper, answers like typed text, and gives the spoken reply's address in `audio`. */
-    jarvisVoice: async (recording: Blob, type: string, conversation?: string) =>
-      request<JarvisReply>(`/api/jarvis/voice${conversation === undefined ? '' : `?conversation=${encodeURIComponent(conversation)}`}`, {
+    jarvisVoice: async (recording: Blob, type: string, conversation?: string, history?: string) =>
+      request<JarvisReply>(`/api/jarvis/voice${voiceQuery(conversation, history)}`, {
         method: 'POST',
         body: recording,
         headers: { 'Content-Type': type },
@@ -110,10 +126,19 @@ export function createApi(baseUrl: string, token: string) {
     /** Where to play a spoken reply from, with the token (it is only kept on the server for 2 minutes). */
     voiceAudio: (path: string) => ({ uri: base + path, headers: { Authorization: `Bearer ${token}` } }),
     /** Where the phone uploads a recording (the raw file as the body), with the token. */
-    voiceUpload: (conversation?: string) => ({
-      url: `${base}/api/jarvis/voice${conversation === undefined ? '' : `?conversation=${encodeURIComponent(conversation)}`}`,
+    voiceUpload: (conversation?: string, history?: string) => ({
+      url: `${base}/api/jarvis/voice${voiceQuery(conversation, history)}`,
       headers: { Authorization: `Bearer ${token}` },
     }),
+    // Stage 2.5: saved conversations (shared by everyone with the token: there are no accounts).
+    history: () => request<ConversationList>('/api/jarvis/history'),
+    conversation: (id: string) => request<SavedConversation>(`/api/jarvis/history/${encodeURIComponent(id)}`),
+    renameConversation: (id: string, title: string) =>
+      request<{ id: string; title: string }>(`/api/jarvis/history/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+    deleteConversation: (id: string) => request<{ deleted: number }>(`/api/jarvis/history/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    clearHistory: () => request<{ deleted: number }>('/api/jarvis/history', { method: 'DELETE' }),
+    setHistorySettings: (enabled: boolean, retentionDays: number) =>
+      put<HistorySettings>('/api/jarvis/history-settings', { enabled, retention_days: retentionDays }),
     /** A server older than Stage 2.3.4 answers 404. */
     jarvisMode: () => request<JarvisModeInfo>('/api/jarvis/mode'),
     /** Only the mode is sent. The server decides if it is allowed (403) and answers with what it really uses. */

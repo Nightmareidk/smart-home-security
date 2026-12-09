@@ -47,12 +47,28 @@ class JarvisRequest(Strict):
     text: str = Field(min_length=1, max_length=200)
     # Stage 2.3.7: "new", or the id the server sent back. Left out: no memory, as before (docs/JARVIS_MEMORY.md).
     conversation: str | None = Field(default=None, pattern=CONVERSATION_ID_OR_NEW)
+    # Stage 2.5: the saved conversation to add this to ("new", or the id the server sent back). Left out: not saved.
+    history: str | None = Field(default=None, pattern=CONVERSATION_ID_OR_NEW)
+    # Stage 2.5 fix: the words came from speech recognition (the laptop's voice program). Only then can a slightly
+    # misheard command be proposed for a "yes"; typed words are never corrected.
+    spoken: StrictBool = False
+
+
+class HistorySettings(Strict):
+    """Stage 2.5: whether JARVIS saves conversations, and for how many days without a new message."""
+
+    enabled: StrictBool
+    retention_days: int = Field(ge=1, le=365)
+
+
+class ConversationTitle(Strict):
+    title: str = Field(min_length=1, max_length=80)
 
 
 class JarvisModeRequest(Strict):
     """Only the mode. Permission for the cloud, a key or any other setting can never be sent from the app."""
 
-    mode: Literal["local", "cloud", "auto", "rules"]
+    mode: Literal["local", "cloud", "auto", "rules", "smart"]
 
 
 class LabResult(Strict):

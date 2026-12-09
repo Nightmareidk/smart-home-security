@@ -20,7 +20,7 @@ from collections import deque
 import numpy as np
 
 from endpoint import Endpointer, rms
-from server import Conversation, ask
+from server import Conversation, answer
 from speech import SAMPLE_RATE, Speaker, Transcriber, WakeWord, resample
 
 log = logging.getLogger("jarvis")
@@ -83,11 +83,11 @@ def handle(args, transcriber, say, audio: np.ndarray, conversation: Conversation
         turn["reply"] = "(not caught)"
         return log_turn(args, turn)
     t = time.perf_counter()
-    reply = ask(args.server, args.token, text, conversation)
-    turn["server_s"], turn["reply"] = round(time.perf_counter() - t, 2), reply
-    print(f"  Jarvis:   {reply}")
+    got = answer(args.server, args.token, text, conversation)
+    turn["server_s"], turn["reply"] = round(time.perf_counter() - t, 2), got["reply"]
+    print(f"  Jarvis:   {got['reply']}")
     t = time.perf_counter()
-    say(reply)
+    say(got["speech"])  # Stage 2.5: shorter to hear; the whole answer is printed above
     turn["speak_s"] = round(time.perf_counter() - t, 2)
     print(f"  (speech to text {turn['transcribe_s']} s, server {turn['server_s']} s, speaking {turn['speak_s']} s)")
     return log_turn(args, turn)

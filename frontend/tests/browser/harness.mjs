@@ -110,6 +110,8 @@ export async function startServer(name, extra = {}, { mqtt = true, cloud = false
       HOME_MQTT_USERNAME: 'home-server',
       HOME_MQTT_PASSWORD: LOGINS['home-server'] ?? '',
       HOME_RATE_LIMIT_PER_MINUTE: '5000',
+      // Stage 2.5: never the laptop's real speech service (port 8765): an unused address, so the Talk check sees it missing
+      HOME_SPEECH_URL: 'http://127.0.0.1:18766',
       ...extra,
     },
   });
@@ -425,9 +427,10 @@ export class Page {
   }
 
   /** The text someone could see, with " | " between separate pieces. */
+  // Stage 2.5: the whole page, as a person sees it (a dialog such as Conversations is drawn outside #root).
   text() {
     return this.eval(`(() => {
-      const visible = ${VISIBLE}, walk = document.createTreeWalker(document.querySelector('#root'), NodeFilter.SHOW_TEXT), out = [];
+      const visible = ${VISIBLE}, walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = [];
       while (walk.nextNode()) { const n = walk.currentNode; if (n.textContent.trim() && visible(n.parentElement)) out.push(n.textContent.trim()); }
       return out.join(' | ');
     })()`);

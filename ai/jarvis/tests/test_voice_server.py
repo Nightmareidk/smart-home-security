@@ -34,6 +34,7 @@ def test_the_voice_program_keeps_its_own_conversation(monkeypatch):
     assert server.ask("http://house", "t", "What was the average temperature yesterday?", talk) == "22"
     assert server.ask("http://house", "t", "and the highest?", talk) == "24"
     assert [b.get("conversation") for b in fake.bodies] == ["new", ID_A]
+    assert all(b["spoken"] is True for b in fake.bodies)  # Stage 2.5: the server knows these words were heard, not typed
 
 
 def test_a_forgotten_conversation_continues_with_the_new_id(monkeypatch):
@@ -61,7 +62,7 @@ def test_an_older_server_gets_the_old_request(monkeypatch):
     talk = server.Conversation()
     assert server.ask("http://house", "t", "Is the fan on?", talk) == "fan off"
     assert server.ask("http://house", "t", "Is the light on?", talk) == "light off"
-    assert fake.bodies == [{"text": "Is the fan on?", "conversation": "new"}, {"text": "Is the fan on?"}, {"text": "Is the light on?"}]
+    assert fake.bodies == [{"text": "Is the fan on?", "conversation": "new", "spoken": True}, {"text": "Is the fan on?"}, {"text": "Is the light on?"}]
 
 
 def test_the_old_problems_are_still_spoken_the_same_way(monkeypatch):

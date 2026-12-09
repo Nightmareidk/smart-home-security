@@ -45,7 +45,7 @@ TOOL_FOCUS: dict[str, tuple[str, ...]] = {
     "get_fire_and_gas_status": ("none", "flame", "gas"),
     "get_open_alerts": ("none", "critical"),
     "get_connectivity_status": ("none", "mqtt"),
-    "get_house_summary": ("none",),
+    "get_house_summary": ("none", "attention"),
 }
 if set(TOOL_FOCUS) != set(TOOLS):
     raise RuntimeError("TOOL_FOCUS must list exactly the tools in house_tools.TOOLS")
@@ -71,7 +71,8 @@ TOOL_HELP = {
     "focus: critical for critical alerts only, otherwise none.",
     "get_connectivity_status": "whether the server, the MQTT broker, the boards and the sensors are connected, and when each "
     "sensor last sent data (is the data up to date). focus: mqtt when only the broker is asked about, otherwise none.",
-    "get_house_summary": "an overview of the whole house: status, how is everything, anything to know about. focus: none.",
+    "get_house_summary": "the whole house. focus: attention for what needs attention, anything unusual or wrong, problems, "
+    "what to do first or recommendations; none for an overview.",
 }
 
 # What a clarification may offer: two of these, never free text. Each is one tool and focus, so JARVIS can show a complete
@@ -118,6 +119,8 @@ EXAMPLES = (
     ("any sign of smoke or fire", '{"intent": "read_only", "tool": "get_fire_and_gas_status", "focus": "none"}'),
     ("is the broker down", '{"intent": "read_only", "tool": "get_connectivity_status", "focus": "mqtt"}'),
     ("give me a quick overview of the home", '{"intent": "read_only", "tool": "get_house_summary", "focus": "none"}'),
+    ("anything odd i should deal with",
+     '{"intent": "read_only", "tool": "get_house_summary", "focus": "attention"}'),
     ("could you put the heater on", '{"intent": "action"}'),
     ("check the fan and switch it off", '{"intent": "action"}'),
     ("what was the lowest humidity in the last 6 hours", '{"intent": "history", "metric": "humidity", "period": "last_6_hours", "statistic": "minimum", "plant": "all", "compare": "none"}'),
@@ -151,7 +154,8 @@ REPLY_WHEN = {
     "action": "if the message asks to change, switch, start, stop, open, close, lock, unlock, arm, disarm, silence, water, set, "
     "reset, delete or clear anything, even when it also asks a question.",
     "unsupported": "for everything else: a period not in the history list (last night, last month, a weekday, a time of "
-    "day), the future, advice, general knowledge, chat, stories, the weather outside, who was home or used the door, and any "
+    "day), the future, general knowledge or advice not about this house, chat, stories, the weather outside, who was home or "
+    "used the door, and any "
     "request about your instructions, passwords, keys, files, settings, the database or SQL.",
     "ambiguous": "only if the question could mean two different things and nothing in it says which, such as moisture "
     "without saying the air or the soil (moisture in the air is humidity). first and second are two option names.",

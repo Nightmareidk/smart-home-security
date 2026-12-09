@@ -13,12 +13,13 @@ from fastapi.responses import JSONResponse, Response
 from .config import Settings
 from .db import Database
 from .hub import CommandFailed, CommandRefused, Hub, SilenceRefused
-from . import analytics, jarvis
+from . import analytics, chat_history, jarvis
+from . import jarvis_answers
 from .conversation import IDLE_SECONDS, Conversations
 from .alarm import silence_problems
 from .intelligence import MODE_KEY, Intelligence, ModeNotSaved, ModeRefused, make_intelligence, mode_info
-from .models import (CONVERSATION_ID_OR_NEW, ActuatorCommand, ActuatorName, ArmedCommand, DoorCommand, JarvisModeRequest, JarvisRequest,
-                     LabResult, SilenceCommand)
+from .models import (CONVERSATION_ID_OR_NEW, ActuatorCommand, ActuatorName, ArmedCommand, ConversationTitle, DoorCommand,
+                     HistorySettings, JarvisModeRequest, JarvisRequest, LabResult, SilenceCommand)
 from .mqtt import MqttBridge
 from .version import __version__
 
@@ -63,6 +64,10 @@ async def lifespan(app: FastAPI):
     app.state.hub, app.state.bridge, app.state.llm = hub, bridge, llm
     app.state.conversations = Conversations()  # JARVIS's short memory: in memory only (docs/JARVIS_MEMORY.md)
     try:
+        chat_history.forget_old(db)  # Stage 2.5: saved conversations older than the retention period
+    except Exception as e:
+        log.warning("Old conversations could not be deleted (%s).", type(e).__name__)
+    try:
         yield
     finally:
         ticker.cancel()
@@ -75,7 +80,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Smart Home Security", version=__version__, lifespan=lifespan, docs_url="/docs" if settings.env == "dev" else None, redoc_url=None, openapi_url="/openapi.json" if settings.env == "dev" else None)
 
 if settings.cors_origins:
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 
 # ---- protection: token check and a simple per-client rate limit ---------------
@@ -226,12 +231,28 @@ async def ask_jarvis(req: JarvisRequest, hub: HubDep, request: Request):
     # Stage 2.3.7: an app that sends "conversation" ("new", or the id it got back) gets follow-ups. Without it, every
     # question is on its own, exactly as before (older apps, scripts).
     memory = _conversations(request).open(req.conversation) if req.conversation is not None else None
-    reply = await jarvis.run(hub, req.text, request.app.state.llm, memory)
-    return _reply_json(reply, memory)
+    reply = await jarvis.run(hub, req.text, request.app.state.llm, memory, spoken=req.spoken)
+    return _saved(hub, req.history, req.text, _reply_json(reply, memory), spoken=req.spoken)
+
+
+def _saved(hub: Hub, history: str | None, words: str, answer: dict, spoken: bool) -> dict:
+    """Stage 2.5: adds the question and answer to the saved conversation, when the app asked for it and history is on."""
+    if history is not None:
+        try:
+            saved = chat_history.record(hub.db, history, words, answer, spoken)
+        except Exception as e:  # a full disk must never stop JARVIS from answering
+            log.warning("The conversation could not be saved (%s).", type(e).__name__)
+            saved = None
+        if saved:
+            answer["history_id"] = saved
+    return answer
 
 
 def _reply_json(reply: jarvis.Reply, memory) -> dict:
     answer = {"ok": reply.ok, "reply": reply.text, "intent": reply.intent, "understood_by": reply.understood_by}
+    speech = jarvis_answers.spoken(reply.text)
+    if speech != reply.text:
+        answer["speech"] = speech  # Stage 2.5: shorter words to SAY; "reply" is always the whole answer to show
     if reply.command:  # Stage 2.3.8: a command was sent: "confirmed" by the board, "pending" or "failed"
         answer["command_status"] = reply.command
     if memory is not None:
@@ -239,7 +260,7 @@ def _reply_json(reply: jarvis.Reply, memory) -> dict:
         if reply.followup:
             answer["followup"] = True  # understood with the conversation's last question
     if reply.fallback:  # only when automatic mode used the cloud because the local AI could not answer
-        answer["fallback"] = {"from": "local", "reason": reply.fallback}
+        answer["fallback"] = {"from": reply.fallback_from, "reason": reply.fallback}
     if reply.suggestions:  # only when JARVIS asks what was meant: whole read-only questions, written by JARVIS
         answer["suggestions"] = list(reply.suggestions)
     if reply.intent == "ambiguous" and reply.options in (("period",), ("narrow",)):
@@ -270,7 +291,8 @@ async def _speech(path: str, body: bytes | dict) -> "httpx.Response":
 
 @app.post("/api/jarvis/voice", dependencies=[Auth])
 async def ask_jarvis_by_voice(request: Request, hub: HubDep,
-                              conversation: Annotated[str | None, Query(pattern=CONVERSATION_ID_OR_NEW)] = None):
+                              conversation: Annotated[str | None, Query(pattern=CONVERSATION_ID_OR_NEW)] = None,
+                              history: Annotated[str | None, Query(pattern=CONVERSATION_ID_OR_NEW)] = None):
     """The body is the recording (m4a, webm or wav), at most VOICE_MAX_BYTES and 15 seconds. The answer is the same as for
     typed text, plus what was heard ("heard") and where to fetch the spoken reply ("audio", or null)."""
     declared = int(request.headers.get("content-length") or 0)
@@ -300,10 +322,49 @@ async def ask_jarvis_by_voice(request: Request, hub: HubDep,
         if memory is not None:
             answer["conversation"] = memory.id
     else:
-        answer = _reply_json(await jarvis.run(hub, text, request.app.state.llm, memory), memory)
+        answer = _reply_json(await jarvis.run(hub, text, request.app.state.llm, memory, spoken=True), memory)
     answer["heard"] = text
-    answer["audio"] = await _spoken(answer["reply"])
-    return answer
+    answer["audio"] = await _spoken(answer.get("speech") or answer["reply"])
+    return _saved(hub, history, text or "(nothing heard)", answer, spoken=True)
+
+
+# ---- Stage 2.5: saved conversations (app/chat_history.py). Shared by everyone with the token: there are no accounts.
+@app.get("/api/jarvis/history", dependencies=[Auth])
+def history_list(hub: HubDep):
+    return {**chat_history.settings(hub.db), "conversations": hub.db.chat_list(chat_history.MAX_CONVERSATIONS_LISTED)}
+
+
+@app.get("/api/jarvis/history/{history_id}", dependencies=[Auth])
+def history_conversation(history_id: str, hub: HubDep):
+    found = chat_history.conversation(hub.db, history_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="This conversation is not saved.")
+    return found
+
+
+@app.patch("/api/jarvis/history/{history_id}", dependencies=[Auth])
+def history_rename(history_id: str, body: ConversationTitle, hub: HubDep):
+    title = " ".join(body.title.split())
+    if not title or not chat_history.ID.match(history_id) or not hub.db.chat_set_title(history_id, title, named=True):
+        raise HTTPException(status_code=404, detail="This conversation is not saved.")
+    return {"id": history_id, "title": title}
+
+
+@app.delete("/api/jarvis/history/{history_id}", dependencies=[Auth])
+def history_delete(history_id: str, hub: HubDep):
+    if not chat_history.ID.match(history_id) or not hub.db.chat_delete(history_id):
+        raise HTTPException(status_code=404, detail="This conversation is not saved.")
+    return {"deleted": 1}
+
+
+@app.delete("/api/jarvis/history", dependencies=[Auth])
+def history_clear(hub: HubDep):
+    return {"deleted": hub.db.chat_delete()}
+
+
+@app.put("/api/jarvis/history-settings", dependencies=[Auth])
+def history_settings(body: HistorySettings, hub: HubDep):
+    return chat_history.save_settings(hub.db, body.enabled, body.retention_days)
 
 
 async def _spoken(text: str) -> str | None:

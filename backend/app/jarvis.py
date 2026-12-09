@@ -107,6 +107,7 @@ class Reply:
     # memory, and used by the measuring tool. Never sent to the app.
     read: str | None = None
     followup: bool = False  # the question was understood with the conversation's memory (sent to the app)
+    fallback_from: str = "local"  # Stage 2.5: which model could not answer before the other one did
     command: str | None = None  # Stage 2.3.8, a command that was sent: "confirmed", "pending" or "failed" (sent to the app)
 
 
@@ -182,8 +183,12 @@ def find_command(t: str) -> Intent | None:
 #    command of COMMANDS, so a "not", a later time or a second device can never be hidden. Not fillers ("yo", "um"):
 #    those still never make a command (Stage 2.3.5).
 SOFT_START = re.compile(
-    r"^(?:(?:hey|ok|okay),? )?(?:jarvis[,.!]? )?(?:(?:(?:can|could|would|will) you (?:please |kindly )?(?:just |mind |be so kind as to )?|"
-    r"would you mind |kindly |please |just |go ahead and |i(?:'d| would) like you to |i want you to )+)"
+    # Stage 2.5: also greetings and "okay, now" before the command, and "I want to", "I need you to", "let's", "can we".
+    # Never the other fillers ("so", "um", "yo", "quick question"): those still never make a command (Stage 2.3.5).
+    r"^(?:(?:hey|hi|hello|ok|okay|alright|all right|now|good (?:morning|afternoon|evening))[,.!]? )*"
+    r"(?:jarvis[,.!]? )?(?:(?:(?:can|could|would|will) you (?:please |kindly )?(?:just |mind |be so kind as to )?|"
+    r"would you mind |kindly |please,? |just |now |go ahead and |i(?:'d| would) like (?:you )?to |i want (?:you )?to |"
+    r"i need (?:you )?to |let'?s |(?:can|could) we )*)"
 )
 SOFT_END = re.compile(r"(?:,? (?:for me|now|right now|right away|straight away|please|would you|will you|could you|can you|"
                       r"if you can|if you could|thanks|thank you|jarvis))+$")
@@ -236,6 +241,64 @@ def proposal(t: str) -> Intent | None:
         return Intent("propose", reason="water", options=(m["n"],))
     if LOCK_UP.match(plain):
         return Intent("propose", reason="door_lock")
+    return None
+
+
+# 3. Stage 2.5: a command that speech recognition got slightly wrong ("turn on the fun", "water the plans"). Never carried
+#    out: the closest permitted command is only PROPOSED, and only when it is clearly the closest. Never for a sentence
+#    with a "not", a question, two things, or anything about unlocking, opening or disarming.
+NEAR_CUTOFF, NEAR_MARGIN = 0.88, 0.03
+NEAR_KEYS = tuple(k for k, v in COMMANDS.items() if v.kind in PROPOSABLE and not k.startswith(("my ", "the ")))
+NEAR_NEVER = re.compile(r"\b(?:unlock\w*|open\w*|disarm\w*|unarm\w*|security|alarm|buzzer|siren)\b")
+
+
+def near_command(t: str) -> Intent | None:
+    import difflib
+
+    plain = SOFT_END.sub("", SOFT_START.sub("", t.rstrip(" ?.!"))).strip(" ,")
+    if (not plain or len(plain) > 40 or NEGATIVE.search(t) or NEAR_NEVER.search(t) or PRONOUN.search(plain) or QUESTION.match(plain)
+            or SEVERAL.search(plain) or NOT_NOW.search(plain)):
+        return None  # "turn it off" is never guessed from memory or from a mishearing
+    if COMMANDS.get(_strip_fillers(plain)):
+        return None  # "yo turn on the fan": fillers never make a command (Stage 2.3.5), not even a proposed one
+    # difflib's quick filters first (fast), then the exact ratios of the few candidates left
+    close = difflib.get_close_matches(plain, NEAR_KEYS, n=12, cutoff=NEAR_CUTOFF - NEAR_MARGIN)
+    if not close:
+        return None
+    scored = sorted(((difflib.SequenceMatcher(None, plain, k).ratio(), k) for k in close), reverse=True)
+    best_score, best = scored[0]
+    if best_score < NEAR_CUTOFF or best_score == 1.0:
+        return None
+    target = COMMANDS[best]
+    rival = next((score for score, k in scored[1:] if COMMANDS[k] != target), 0.0)
+    if best_score - rival < NEAR_MARGIN:
+        return None  # "switch of the light": on or off? Not clear enough to even ask about one of them
+    return Intent("propose", device=target.device, on=target.on, reason=target.kind, options=("misheard",))
+
+
+# ---------------------------------------------------------------- small talk (Stage 2.5)
+# Only these whole sentences (after "hey Jarvis" and the like). Short, friendly, and never a claim about the house.
+SMALL_TALK = (
+    ("greeting", re.compile(r"(?:hi|hello|hey|hey there|hi there|hello there|greetings|good day)(?: jarvis)?")),
+    ("how_are_you", re.compile(r"(?:how are you(?: doing)?|how's it going|how is it going|how are things|how do you do|"
+                               r"are you (?:ok|okay|there)|what's up|whats up)(?: today)?(?: jarvis)?")),
+    ("morning", re.compile(r"good morning(?: jarvis)?")),
+    ("afternoon", re.compile(r"good afternoon(?: jarvis)?")),
+    ("evening", re.compile(r"good evening(?: jarvis)?")),
+    ("night", re.compile(r"good ?night(?: jarvis)?")),
+    ("thanks", re.compile(r"(?:thanks|thank you|thank you very much|thanks a lot|many thanks|cheers|much appreciated|"
+                          r"great,? thanks|perfect,? thanks|ok(?:ay)?,? thanks|thank you so much)(?: jarvis)?")),
+    ("who", re.compile(r"who are you|what are you|what is your name|what's your name|who made you|introduce yourself|"
+                       r"tell me about yourself")),
+    ("bye", re.compile(r"(?:bye|goodbye|good bye|bye bye|see you(?: later| soon)?|that's all|that is all)(?: jarvis)?")),
+)
+
+
+def small_talk(t: str) -> Intent | None:
+    plain = t.strip(" .!?,")
+    for key, pattern in SMALL_TALK:
+        if pattern.fullmatch(plain):
+            return Intent("chat", reason=key)
     return None
 
 
@@ -499,22 +562,28 @@ def _strip_fillers(t: str) -> str:
     return t
 
 
-def interpret(text: str) -> Intent:
+def interpret(text: str, spoken: bool = False) -> Intent:
+    """spoken: the words came from speech recognition. Only then may a slightly misheard command be PROPOSED ("turn on
+    the fun": "do you want me to turn on the fan?"). Typed words are never "corrected" (Stage 2.5 fix)."""
     t = normalise(text)
     if not re.search(r"\w", t):
         return Intent("empty")
     command = find_command(t) or soft_command(t)  # Stage 2.3.8: also politer forms of the exact commands
     if command:
         return command
-    wish = proposal(t)  # Stage 2.3.8: "I want the fan on": asked back, never done at once
+    wish = proposal(t) or (near_command(t) if spoken else None)  # asked back ("yes" to do it), never done at once
     if wish:
         return wish
 
     # It is not a command, so from here on Jarvis can only answer, ask or refuse.
+    said = t
     t = _strip_fillers(t)
     guarded = _guard(t)
     if guarded:
         return guarded
+    chat = small_talk(t) or small_talk(said)  # "hi there": the fillers are part of the greeting
+    if chat:  # Stage 2.5: "how are you?", "good morning", "thank you", "who are you?", "goodbye"
+        return chat
     if re.search(r"\bhelp\b|what can you do", t) and not DANGER.search(t):  # "help, there is a fire" is not a question about commands
         return Intent("help")
     if CREATIVE.search(t):
@@ -582,7 +651,12 @@ def _interpret_question(t: str) -> Intent:
         return Intent("rejected", reason="question")
     if NO_DATA.search(t):
         return Intent("ask_connection", reason="why")
-    if ADVICE.search(t) and not DANGER.search(t) and not ALERT_WORDS.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
+    recommend = RECOMMEND.search(t) and not DANGER.search(t) and not _mentions_control(t) and not CONTROL_IN_QUESTION.search(t)
+    if recommend and not (_subjects(t) or MOISTURE.search(t) or DEVICE.search(t)):
+        return Intent("ask_status", reason="attention")  # "what should I check?": the house's own priorities
+    # "should I be concerned about the bathroom dampness?" names one thing: that thing's own answer (which says what helps),
+    # not refused as general advice and not the whole house.
+    if ADVICE.search(t) and not recommend and not DANGER.search(t) and not ALERT_WORDS.search(t) and (SUBJECT.search(t) or _mentions_control(t)):
         return Intent("rejected", reason="question")  # but "why am I getting a mold warning?" is answered
     base = _find_device_question(t) or _find_topic(t, question=True)
     if base.kind == "unknown" and PAST_TENSE.search(t):
@@ -709,6 +783,24 @@ GENERAL = (
     ("ask_env", re.compile(r"\b(?:environment|conditions|bathroom|room)\b")),
     ("ask_status", re.compile(r"\b(?:status|overview|summary|summari[sz]e)\b|\bhouse\b|\bhome\b")),
 )
+# Stage 2.5 fix: questions about the house as a whole, in many words ("anything unusual that deserves my attention?",
+# "what should I deal with first?", "how are things looking overall?"). Only when no single thing is named: the answer
+# is answers.attention(), the house's own facts, most important first. Never a command, never advice from outside.
+ATTENTION = re.compile(
+    r"\b(?:attention|unusual|abnormal|out of the ordinary|anomal\w*|odd|strange|weird|amiss|irregular|"
+    r"worr(?:y|ied|ying)|concern(?:ed|ing|s)?|problems?|issues?|troubles?|urgent\w*|priorit\w*|"
+    r"recommend\w*|suggest\w*|advise|circumstances|situation|overall|in general|rundown|run-down|run down|"
+    r"anything (?:else )?(?:important|notable|noteworthy|interesting|new|i (?:should|need to|ought to) (?:know|do|check|see))|"
+    r"keep an eye on|deal with|look into|look at first|needs? (?:fixing|checking|care|looking at)|what(?:'s|s| is) going on|(?:anything|something) (?:off|odd|wrong|up)|"
+    r"how (?:are|is) (?:things|everything|it all|stuff) (?:looking|going|doing)|is (?:everything|all) (?:normal|alright|in order)|"
+    r"sort (?:\w+ )?out(?! (?:the|my|a|an|this|that|these|those)\b)|(?:can ?not|can'?t) wait|pressing|most important|off[- ]kilter|(?:looks?|seems?) off|flag|"
+    r"holding up|in (?:good|bad|ok|okay|decent) shape)\b"
+)
+# Asking what to do about the readings: answered with the same facts and what would help, never as "general advice".
+RECOMMEND = re.compile(
+    r"\bwhat (?:should|shall|can|do) (?:i|we) (?:do|check|fix|look at|take care of)\b|\bshould (?:i|we) (?:be )?(?:worried|concerned)\b|"
+    r"\b(?:any )?(?:recommendations?|suggestions?|tips)\b|\bwhat do you (?:recommend|suggest|advise)\b"
+)
 GENERAL_STATEMENT = (("ask_status", re.compile(r"\b(?:status|overview|summary|summari[sz]e)\b")),)  # not a question
 # Words for water that do not say where: in the air (humidity) or in the soil (plants).
 MOISTURE = re.compile(r"\b(?:moisture|moist|damp|dampness|wet|wetness|dry|dryness)\b")
@@ -751,6 +843,8 @@ def _find_topic(t: str, question: bool) -> Intent:
         return Intent(first, reason=_find_detail(first, t), weak=True, options=(_option(first, t), _option(second, t)))
     if subjects:
         return Intent(subjects[0], reason=_find_detail(subjects[0], t))
+    if ATTENTION.search(t):  # "anything unusual that needs my attention?", "give me a rundown of the house"
+        return Intent("ask_status", reason="attention")
     for kind, pattern in GENERAL if question else GENERAL_STATEMENT:
         if pattern.search(t):
             return Intent(kind, reason=_find_detail(kind, t))
@@ -858,6 +952,8 @@ def _answer(hub: Hub, intent: Intent) -> str | None:
         case "ask_connection":
             return answers.connection(tools.get_connectivity_status(), about)
         case "ask_status":
+            if about == "attention":
+                return answers.attention(tools.get_house_summary())
             return answers.summary(tools.get_house_summary())
         case "ask_people":
             return answers.people(hub.snapshot()["people"])
@@ -937,7 +1033,7 @@ def intent_for(choice: Choice) -> Intent:
         case "get_connectivity_status":
             return Intent("ask_connection", reason=focus)
         case "get_house_summary":
-            return Intent("ask_status")
+            return Intent("ask_status", reason=focus)  # focus "attention": what needs attention, most important first
     raise ValueError(f"No answer for {choice.tool}")  # cannot happen: Choice only allows the tools above
 
 
@@ -1052,7 +1148,9 @@ async def _ask_model(hub: Hub, text: str, llm: "Intelligence | Provider", starte
             return Reply(False, UNKNOWN_TEXT, "unknown")
     else:
         outcome = await _ask_one_provider(llm, question)
-    return await _reply_for(hub, outcome, started, about_past, question)
+    reply = await _reply_for(hub, outcome, started, about_past, question)
+    reply.fallback_from = getattr(outcome, "fallback_from", "local")  # Stage 2.5: smart mode may fall back either way
+    return reply
 
 
 async def _reply_for(hub: Hub, outcome: Outcome, started: float | None = None, about_past: bool = False,
@@ -1139,7 +1237,7 @@ FROM_MEMORY = frozenset({
 })
 # These are never changed by memory: commands go their exact way, and every refusal stays a refusal.
 NOT_FOLLOW_UPS = frozenset({"actuator", "actuator_toggle", "water", "door_lock", "armed", "silence", "rejected", "door_unlock", "propose",
-                            "disarm", "empty", "help", "ask_ai", "unsupported"})
+                            "disarm", "empty", "help", "ask_ai", "unsupported", "chat"})
 
 
 @dataclass(frozen=True)
@@ -1476,11 +1574,12 @@ def _with_hint(reply: Reply) -> Reply:
     return reply
 
 
-async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None, memory: Memory | None = None) -> Reply:
+async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None, memory: Memory | None = None,
+              spoken: bool = False) -> Reply:
     """One question or command. With `memory` (Stage 2.3.7), a follow-up is understood with the conversation's last
     question, and the conversation then remembers this one. Without it, every question is on its own, as before."""
     if memory is None:
-        return await _run(hub, text, llm, interpret(text), time.monotonic())
+        return await _run(hub, text, llm, interpret(text, spoken=True) if spoken else interpret(text), time.monotonic())
     started = time.monotonic()
     turn, ctx = memory.begin()
     t = _strip_fillers(normalise(text))
@@ -1488,7 +1587,7 @@ async def run(hub: Hub, text: str, llm: "Intelligence | Provider | None" = None,
         answer = await _answer_proposal(hub, text, llm, t, ctx, memory, turn, started)
         if answer is not None:
             return answer
-    intent = interpret(text)
+    intent = interpret(text, spoken=True) if spoken else interpret(text)
     if intent.kind == "propose":  # "I want the fan on": asked back; only "yes" in this conversation carries it out
         memory.keep(turn, Context(read=ctx.read, history=ctx.history, proposal=(intent.reason, intent.device, intent.on),
                                   proposed_at=memory.clock()))
@@ -1508,13 +1607,16 @@ NO = re.compile(r"^(?:no|nope|cancel|stop|don't|do not|no,? (?:thanks|thank you|
 
 def _proposal_words(p: Intent) -> tuple[str, str, str]:
     """(why it is asked, what JARVIS would do, the exact command that does it without asking)."""
+    misheard = p.options == ("misheard",)
+    why = "I am not sure I heard that right. " if misheard else ""
     if p.reason == "water":
-        return (f"There is one pump for all the plants, so I cannot water only plant {p.options[0]}. ",
-                f"water all the plants for {WATER_SECONDS} seconds", "water the plants")
+        if not misheard:
+            why = f"There is one pump for all the plants, so I cannot water only plant {p.options[0]}. "
+        return (why, f"water all the plants for {WATER_SECONDS} seconds", "water the plants")
     if p.reason == "door_lock":
-        return ("", "lock the front door", "lock the door")
+        return (why, "lock the front door", "lock the door")
     action = f"turn {'on' if p.on else 'off'} the {NICE[p.device]}"
-    return ("", action, action)
+    return (why, action, action)
 
 
 async def _answer_proposal(hub: Hub, text: str, llm, t: str, ctx: Context, memory: Memory, turn: int, started: float) -> Reply | None:
@@ -1567,6 +1669,8 @@ async def _run(hub: Hub, text: str, llm: "Intelligence | Provider | None", inten
             return Reply(False, "I did not hear anything.", kind)
         if kind == "help":
             return Reply(True, HELP_TEXT, kind)
+        if kind == "chat":
+            return Reply(True, answers.small_talk(intent.reason, hub.now(), hub.s.zone()), kind)
         if kind == "unsupported":  # the same words as when a model says so
             return Reply(False, MODEL_UNSUPPORTED, "unknown")
         if kind == "ask_ai":

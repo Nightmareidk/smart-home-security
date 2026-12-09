@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
 
+import { HistorySettingsCard } from '@/components/history-settings';
 import { IntelligenceSettings } from '@/components/intelligence-settings';
 import { Button, Card, Label, Muted, Screen, Title } from '@/components/ui';
 import { ApiError, createApi } from '@/lib/api';
@@ -86,6 +87,7 @@ export default function Settings() {
       {config ? <Button label="Close" tone="quiet" onPress={() => router.back()} /> : null}
       {/* Uses the saved server, so it appears once a server has been saved. */}
       {api ? <IntelligenceSettings key={`${config?.url}|${config?.token}`} api={api} /> : null}
+      {api ? <HistorySettingsCard key={`h|${config?.url}|${config?.token}`} api={api} /> : null}
       <Muted>Smart Home · {versionLabel()}</Muted>
     </Screen>
   );

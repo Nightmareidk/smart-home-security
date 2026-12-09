@@ -43,3 +43,28 @@ test('asking for the whole question is not shown as a failure, and is not a ques
   assert.equal(isQuestionBack(again), false);
   assert.equal(asksAgain({ ok: false, reply: 'x', intent: 'rejected' }), false); // a refusal is still shown as one
 });
+
+// ---------------------------------------------------------------- Stage 2.5: the two AI dots
+import { aiDots } from '../src/lib/assistant.ts';
+
+const modeInfo = (extra = {}) => ({
+  llm_enabled: true, selected: 'smart', cloud_allowed: true, auto_cloud_fallback: false,
+  modes: { local: { allowed: true, reason: null }, cloud: { allowed: true, reason: null }, auto: { allowed: true, reason: null }, rules: { allowed: true, reason: null }, smart: { allowed: true, reason: null } },
+  providers: { local: { state: 'ready' }, cloud: { state: 'unknown' } },
+  ...extra,
+});
+
+test('green only when checked, red when unavailable, neutral when off or not checked yet', () => {
+  assert.deepEqual(aiDots({ llm: { enabled: true }, mode: modeInfo() }), { local: 'ok', cloud: 'unknown' });
+  assert.deepEqual(aiDots({ llm: { enabled: true }, mode: modeInfo({ providers: { local: { state: 'unavailable' }, cloud: { state: 'ready' } } }) }), { local: 'down', cloud: 'ok' });
+  assert.deepEqual(aiDots({ llm: { enabled: true }, mode: modeInfo({ providers: { local: { state: 'starting' }, cloud: { state: 'unavailable' } } }) }), { local: 'unknown', cloud: 'down' });
+});
+
+test('a cloud that is not allowed, or not used, is shown as off', () => {
+  const noCloud = modeInfo({ cloud_allowed: false, modes: { ...modeInfo().modes, cloud: { allowed: false, reason: 'cloud_not_allowed' } } });
+  assert.equal(aiDots({ llm: { enabled: true }, mode: noCloud }).cloud, 'off');
+  assert.deepEqual(aiDots({ llm: { enabled: true }, mode: modeInfo({ selected: 'local' }) }), { local: 'ok', cloud: 'off' });
+  assert.deepEqual(aiDots({ llm: { enabled: true }, mode: modeInfo({ selected: 'rules' }) }), { local: 'off', cloud: 'off' });
+  assert.deepEqual(aiDots({ llm: { enabled: false } }), { local: 'off', cloud: 'off' }); // models off on the server
+  assert.deepEqual(aiDots(null), { local: 'off', cloud: 'off' });
+});

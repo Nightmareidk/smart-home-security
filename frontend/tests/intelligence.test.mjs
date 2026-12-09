@@ -31,13 +31,14 @@ const noCloud = (extra = {}) =>
     modes: { local: ok, cloud: { allowed: false, reason: 'cloud_not_allowed' }, auto: ok, rules: ok },
     providers: { local: local(), cloud: cloud({ state: 'disabled', problem: 'cloud_not_allowed' }) }, ...extra });
 
-test('the four modes are described in plain words, with the real models', () => {
+test('the modes are described in plain words, with the real models', () => {
   const options = modeOptions(info());
   assert.deepEqual(options.map((o) => [o.mode, o.title, o.model]), [
     ['local', 'Local AI', 'Qwen3 1.7B'],
     ['cloud', 'Cloud AI', 'GPT-OSS 20B through Groq'],
     ['auto', 'Automatic', 'Local first'],
     ['rules', 'Built-in rules only', 'No language model'],
+    ['smart', 'Smart (recommended)', 'Jarvis chooses'], // Stage 2.5: for developers; everyone else uses it without choosing
   ]);
   assert.match(options[0].description, /Runs on this laptop\. Questions stay local\. No internet required for inference\./);
   assert.match(options[1].description, /Requires internet\. Eligible questions are sent to Groq\./);
