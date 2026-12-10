@@ -83,7 +83,8 @@ npx expo start
   app's **Settings → Jarvis intelligence** chooses Local AI, Cloud AI, Automatic (local first) or Built-in rules only,
   without a restart, among the modes the server allows. When a question could mean two things, Jarvis asks which one
   and shows whole questions to choose from (they only fill the message box). See `docs/JARVIS_LLM.md`.
-- Camera AI: see `ai/vision/README.md`. Once set up, `.venv\Scripts\python main.py --source 0 --show` watches your webcam.
+- Camera AI (people and faces, one program): see `ai/vision/README.md`. After `get_models.py` and
+  `Import-MqttLogin camera-ai`: `.venv\Scripts\python main.py --source 0 --show` watches your webcam.
 
 ## Jarvis voice
 
@@ -91,8 +92,8 @@ See `ai/jarvis/README.md`. After setup: `python voice.py --mic 2 --speaker 5`, t
 
 ## Faces
 
-See `ai/face/README.md`. In short: `python enrol.py add NAME --source 0` (with their written consent), then
-`python main.py --source 0 --show` to recognise people.
+See `ai/face/README.md`. In short, with the signed consent form: `..\vision\.venv\Scripts\python enrol.py add NAME
+--consent-ref FORM-NUMBER --source 0` in `ai\face`. The camera program recognises them; it never opens the door.
 
 ## What to try
 

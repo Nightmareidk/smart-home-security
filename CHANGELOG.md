@@ -2,6 +2,21 @@
 
 How versions work is in `CONTRIBUTING.md`. Newest first.
 
+## Stage 3.1 (camera and face recognition)
+
+- **One camera program** (`ai/vision/main.py`): opens the camera once (webcam or ESP32-CAM stream), finds people
+  (YOLOv8n) and recognises enrolled faces (YuNet + SFace) on the CPU. One event per visit; each person in the picture
+  is judged on their own, so a recognised person never hides an unknown one. A name needs a clear face matched in 3
+  pictures in a row. Reconnects to the camera by itself; never falls behind a live stream.
+- **Opening the door by face is switched off**: no camera program can unlock. (The old `--allow-unlock` path is gone.)
+- **Enrolment** needs the consent form's reference and checks every photo (one clear, sharp, big enough face; one
+  person). **Deletion** applies within a second without a restart. A damaged face file is never overwritten and names
+  nobody.
+- **Face data moved out of OneDrive**: `%LOCALAPPDATA%\jarvis-data\face`. Event pictures are off by default (testing
+  only, one per unknown visit, `--delete-pictures`).
+- The server no longer treats an unnamed person from the camera program as "probably the known person" (`visit`).
+- `get_models.py` downloads the three models; nothing is downloaded at run time. Ultralytics is kept offline.
+
 ## Beta 1.3
 
 - **Jarvis has a voice** (`ai/jarvis/voice.py`): say "Hey Jarvis", then a command or a question. It listens (Whisper, on this laptop), the house server understands and acts, and Jarvis answers out loud (Piper). Nothing is recorded or kept.
@@ -13,7 +28,7 @@ How versions work is in `CONTRIBUTING.md`. Newest first.
 ## Beta 1.2
 
 - **Face recognition** (`ai/face/`): enrol people (with consent), recognise them on a camera, and report their name. Known people show as Home in the app. Unknown faces raise an intruder alert when the system is armed.
-- **Open the door by face** (off by default): only for people enrolled with permission to, with a strict match, several matches in a row, and the `--allow-unlock` switch. Every opening is logged with the method `face` and the name.
+- **Open the door by face** (off by default): only for people enrolled with permission to, with a strict match, several matches in a row, and the `--allow-unlock` switch. Every opening is logged with the method `face` and the name. *(Removed in Stage 3.1.)*
 - **Fewer false alarms:** an unnamed person seen within 15 seconds of a recognised person is treated as that same person.
 - Faces are stored only on the laptop as numbers (not photos), in a folder git ignores. Anyone can be deleted with one command.
 - Tests: 70 server tests, 12 face tests, 6 camera AI tests.

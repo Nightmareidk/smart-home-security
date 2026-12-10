@@ -140,7 +140,9 @@ class RuleEngine:
         if kind in ("person", "face") and not name and confident:
             # A shape with no name right after a known person is almost certainly the same person.
             # An unknown FACE is stronger evidence, so it always counts.
-            if kind == "person" and self._known_recently(now):
+            # Stage 3.1: an event with a "visit" comes from the one camera program, which has already told the people
+            # in the picture apart. Its unnamed person is somebody else, so a known person never hides them.
+            if kind == "person" and not isinstance(event.get("visit"), str) and self._known_recently(now):
                 return []
             if self.state.armed and self._cooldown_ok("intrusion", now, 20):
                 return [Alert("intrusion", "critical", "Possible intruder: unknown person while the system is armed.", data, speak=True)]

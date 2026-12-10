@@ -65,14 +65,25 @@ State messages are **retained**, so the server learns the current state straight
 Topic: `home/camera/event`
 
 ```json
-{"type": "person", "confidence": 0.91, "name": "sara", "snapshot": "snapshots/2026-10-24T10-00-00.jpg"}
+{"type": "face", "confidence": 0.81, "name": "sara", "visit": "v1796892572-1", "people": 2}
+{"type": "person", "confidence": 0.88, "visit": "v1796892572-2", "people": 2}
 ```
 
 - `type`: `person`, `movement`, `fire`, `smoke` or `face`
-- `name`: who the face belongs to. Left out or `null` means a stranger.
+- `name`: who the face belongs to. Left out or `null` means a stranger. The camera program (`ai/vision/main.py`) only
+  sends a name with a `face` event, for a clear face matched in several pictures in a row.
 - A `face` event with a `name` is a recognised person: the server marks them as home. A `face` event with no name is a stranger's face (an intruder alert if the system is armed).
-- A `person` event with no name, seen within 15 seconds of a recognised person, is treated as that same person and raises no alert.
-- `snapshot`: optional file name of the picture
+- A `person` event with no name is somebody without a clear face (unknown).
+- `visit` (optional, Stage 3.1): the camera program's name for one person's visit: one person followed from picture to
+  picture. There is one event per visit, and another only if the answer changes (a stranger becomes recognised, or
+  the other way round, for example after a deletion), plus a reminder every 5 minutes for a recognised person still
+  there. Each person in the picture has their own visit.
+- `people` (optional, Stage 3.1): how many people the camera program sees now.
+- A `person` event with no name and **no** `visit`, seen within 15 seconds of a recognised person, is treated as that
+  same person and raises no alert (for programs that do not tell people apart). With a `visit`, the camera program has
+  already told them apart, so it is somebody else and counts.
+- `snapshot`: optional file name of a saved event picture (only with `--save-pictures`, for testing; kept on the laptop)
+- Camera events never open the door.
 
 ## Camera picture
 

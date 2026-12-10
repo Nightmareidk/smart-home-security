@@ -55,7 +55,8 @@ mold-risk numbers raise an alert in the app.
 
 ### S4: Camera AI (laptop webcam first)
 - [x] `ai/vision/`: people from the webcam or camera stream (version 1). Fire and smoke need a trained model.
-- [x] `ai/face/`: known faces, "who is home", strangers flagged, and optional door opening by face.
+- [x] `ai/face/`: known faces, "who is home", strangers flagged. Stage 3.1: runs inside the one camera program;
+  door opening by face switched off until the server's own setting and photo tests exist (Stage 3.2).
 - [x] Door access log (who, which method, success or fail), including face.
 
 ### S5: Jarvis

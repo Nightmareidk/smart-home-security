@@ -202,6 +202,21 @@ def test_unnamed_person_right_after_a_known_person_is_the_same_person():
     assert engine.on_camera({"type": "person", "confidence": 0.9}, 200)[0].type == "intrusion"
 
 
+def test_a_known_person_never_hides_an_unknown_one_seen_by_the_one_camera_program():
+    # Stage 3.1: the one camera program tells the people in a picture apart, and gives each one their own visit. Its
+    # unnamed person next to Sara is somebody else: an intruder while armed, not "probably Sara".
+    state, engine = make()
+    state.armed = True
+    engine.on_camera({"type": "face", "confidence": 0.9, "name": "sara", "visit": "v100-1", "people": 2}, 100)
+    alerts = engine.on_camera({"type": "person", "confidence": 0.8, "visit": "v100-2", "people": 2}, 101)
+    assert alerts and alerts[0].type == "intrusion"
+    # the old programs, without visits, keep the old rule
+    state2, engine2 = make()
+    state2.armed = True
+    engine2.on_camera({"type": "face", "confidence": 0.9, "name": "sara"}, 100)
+    assert engine2.on_camera({"type": "person", "confidence": 0.8}, 101) == []
+
+
 def test_unknown_face_still_counts_even_just_after_a_known_person():
     state, engine = make()
     state.armed = True

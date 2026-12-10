@@ -72,8 +72,9 @@ software can be built and tested without hardware.
 - Phone app (tried in a browser): all tabs, Settings, Lab result form, live updates, auto-reconnect.
 - Jarvis typed (app tab and `ai/jarvis/chat.py`) and spoken (`ai/jarvis/voice.py`), including spoken alerts.
   Spoken test sentences go through Whisper, the server and the simulator correctly.
-- Camera AI finds people in pictures and webcam; face recognition enrols (with consent), recognises, and can
-  open the door (off by default). Tested on sample photos.
+- Camera AI (Stage 3.1): one program finds people and recognises enrolled faces, one event per visit. Enrolment
+  needs a consent form reference; deletion applies at once. Opening the door by face is switched off. Tested with
+  sample pictures, a pretend ESP32-CAM stream and an isolated secured broker; not yet with real people or the ESP32-CAM.
 
 **Not done or not yet tested:**
 
@@ -131,7 +132,7 @@ npm install
 npx expo start
 ```
 
-Tests (run them after every change): `python -m pytest` in `backend/` (70), `ai/vision/` (6), `ai/face/` (12),
+Tests (run them after every change): `python -m pytest` in `backend/` (70), `ai/vision/` (75), `ai/face/` (37, with the vision environment),
 `ai/jarvis/` (8), and `npx tsc --noEmit` in `frontend/`. Full details: `docs/RUNNING.md`.
 
 ## 7. Rules to follow
@@ -147,7 +148,7 @@ Tests (run them after every change): `python -m pytest` in `backend/` (70), `ai/
 **Privacy**
 
 - Faces and fingerprints need written consent. Face data is kept only on the laptop as numbers (not photos) in
-  `ai/face/data/`, which git ignores. Never commit face data, photos of people, or recordings.
+  `%LOCALAPPDATA%\jarvis-data\face`, outside the project and OneDrive. Never commit face data, photos of people, or recordings.
 
 **Working rules**
 

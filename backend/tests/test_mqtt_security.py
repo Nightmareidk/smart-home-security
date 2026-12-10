@@ -523,10 +523,11 @@ def test_the_camera_ai_logs_in_as_itself_and_can_only_send_camera_events(broker,
         publisher.close()
 
 
-def test_the_face_ai_with_a_wrong_password_cannot_log_in_and_the_password_is_never_logged(broker, monkeypatch, caplog):
-    login(monkeypatch, broker, "face-ai", password="the old password")
+def test_the_camera_program_with_a_wrong_password_cannot_log_in_and_the_password_is_never_logged(broker, monkeypatch, caplog):
+    # Stage 3.1: faces are recognised by the one camera program (ai/vision), which logs in as camera-ai.
+    login(monkeypatch, broker, "camera-ai", password="the old password")
     with caplog.at_level(logging.INFO):
-        publisher = load("ai/face/publisher.py", "face_publisher").EventPublisher("127.0.0.1", broker.tls_port)
+        publisher = load("ai/vision/publisher.py", "camera_publisher_wrong").EventPublisher("127.0.0.1", broker.tls_port)
         try:
             assert not publisher.wait_until_connected(4)
             assert publisher.publish({"type": "face", "name": "x", "confidence": 0.9}) is False

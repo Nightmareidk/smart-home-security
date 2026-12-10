@@ -34,8 +34,8 @@ invalid values, saved danger) stay in place for that reason.
 | `plant-board` | ESP32-C3 | `home/env/bathroom`, `home/plant/soil`, `home/sensor/fire`, `home/node/plant/status`, and the state of the light, grow light, pump, fan and humidifier | The commands for those five devices |
 | `door-board` | ESP32-S3 T-Display | `home/door/state`, `home/door/access`, `home/node/door/status`, `home/actuator/buzzer/state` | `home/door/command`, `home/actuator/buzzer/command`, `home/security/armed` |
 | `cam-board` | ESP32-CAM | `home/node/cam/status` | Nothing |
-| `camera-ai` | `ai/vision` | `home/camera/event` | Nothing |
-| `face-ai` | `ai/face` | `home/camera/event` | Nothing |
+| `camera-ai` | `ai/vision` (the one camera program: people and faces) | `home/camera/event` | Nothing |
+| `face-ai` | Not used since Stage 3.1 (faces are in the camera program). The login is kept | `home/camera/event` | Nothing |
 | `jarvis-voice` | `ai/jarvis/voice.py` | Nothing | `home/jarvis/say` |
 
 Development only (`mosquitto/acl-simulator`, never used with the real boards):
@@ -148,9 +148,9 @@ HOME_MQTT_PASSWORD=(from server.env)
 
 ## The AI programs
 
-`ai/vision`, `ai/face` and `ai/jarvis/voice.py` read `HOME_MQTT_USERNAME`, `HOME_MQTT_PASSWORD`, `HOME_MQTT_TLS` and
-`HOME_MQTT_CA_FILE` from the environment. Load their file first (`Import-MqttLogin camera-ai`, `face-ai` or
-`jarvis-voice`), and start them with `--port 8883`. Their detection and speech code did not change.
+`ai/vision` (the camera program) and `ai/jarvis/voice.py` read `HOME_MQTT_USERNAME`, `HOME_MQTT_PASSWORD`, `HOME_MQTT_TLS` and
+`HOME_MQTT_CA_FILE` from the environment. Load their file first (`Import-MqttLogin camera-ai` or
+`jarvis-voice`); the camera program takes the broker's address and port from it. Their detection and speech code did not change.
 
 ## The real broker (Docker)
 
