@@ -265,13 +265,20 @@ class PlantBoard:
             self.lib.plant_tick(self.now_ms(), ctypes.byref(inp))
         self.flush()
 
+    @staticmethod
+    def _pause(seconds: float):
+        try:
+            time.sleep(max(0.0, seconds))
+        except OSError:  # Windows sometimes refuses a sleep when the machine is very busy: skip it, never stop the board
+            pass
+
     def run(self):
         last = time.monotonic()
         while not self.stop.is_set():
             start = time.monotonic()
             self.tick((start - last) * self.speed if last != start else 0.1)
             last = start
-            time.sleep(max(0.0, 0.1 - (time.monotonic() - start)))
+            self._pause(0.1 - (time.monotonic() - start))
 
     # ---- things a tester does to the pretend house ---------------------------------------------------------------
 

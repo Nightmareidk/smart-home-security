@@ -16,6 +16,8 @@ import urllib.request
 from pathlib import Path
 
 PLANT = "http://127.0.0.1:8770"
+DOOR = "http://127.0.0.1:8772"
+DOOR_PIN = "482916"  # the simulation's own PIN (door_sim.py --pin), not a real one
 CAM = "http://127.0.0.1:8771"
 results: list[tuple[str, bool, str]] = []
 
@@ -134,6 +136,61 @@ def main():
     call(f"{CAM}/inject/online", "POST")
     back = wait_for(lambda: state()["nodes"]["cam"] is True, 10)
     record("the camera going offline and back is shown on the server", bool(off and back))
+
+    # ---- the door: the app, the keypad and the fingerprint sensor ------------------------------------------------------
+    d = lambda: call(f"{DOOR}/")  # noqa: E731
+    dinject = lambda what, v=None: call(f"{DOOR}/inject/{what}" + (f"?value={v}" if v is not None else ""), "POST")  # noqa: E731
+    access = lambda: call(f"{a.server}/api/access", token=token)  # noqa: E731
+    call(f"{a.server}/api/door", "POST", {"action": "unlock", "seconds": 6}, token)
+    ok = wait_for(lambda: d()["lock_open"] and state()["door"]["locked"] is False, 6)
+    record("app 'unlock' moves the relay and lock, and the server shows the door open", bool(ok))
+    ok = wait_for(lambda: not d()["lock_open"] and state()["door"]["locked"] is True, 12)
+    record("the door locks itself again after the time the app asked for", bool(ok))
+
+    n0 = len(access())
+    dinject("type", DOOR_PIN + "%23")
+    ok = wait_for(lambda: d()["lock_open"] and state()["door"]["locked"] is False, 8)
+    log = access()
+    record("the right keypad PIN opens the door and the access log records it", bool(ok) and len(log) > n0 and log[0]["method"] == "keypad" and log[0]["success"], str(log[0] if log else ""))
+    wait_for(lambda: not d()["lock_open"], 12)
+
+    n0 = len(access())
+    for _ in range(4):
+        dinject("finger", 1)
+        if wait_for(lambda: d()["lock_open"], 4):
+            break
+    log = access()
+    record("an enrolled finger opens the door and the log names the user", bool(d()["lock_open"]) and log[0]["method"] == "fingerprint" and log[0]["user"] == "sara", str(log[0] if log else ""))
+    wait_for(lambda: not d()["lock_open"], 12)
+    time.sleep(2)
+
+    before = [x["id"] for x in alerts_all()]
+    for _ in range(3):
+        dinject("type", "000000%23")
+        time.sleep(3)
+    ok = wait_for(lambda: any(x["type"] == "door_failed_attempts" and x["id"] not in before for x in alerts_all()), 15, 1)
+    record("three wrong PINs raise a failed-attempts alert and the door stays locked", bool(ok) and not d()["lock_open"])
+    dinject("type", "000000%23")
+    time.sleep(3)
+    dinject("type", "000000%23")
+    time.sleep(3)
+    ok = wait_for(lambda: d()["locked_out"], 6)
+    dinject("type", DOOR_PIN + "%23")
+    time.sleep(4)
+    record("after 5 wrong tries the keypad is locked out, even for the right PIN", bool(ok) and not d()["lock_open"])
+    call(f"{a.server}/api/door", "POST", {"action": "unlock", "seconds": 5}, token)
+    ok = wait_for(lambda: d()["lock_open"], 6)
+    record("the app can still unlock during a keypad lockout", bool(ok))
+    wait_for(lambda: not d()["lock_open"], 10)
+
+    # the server does not let the app SOUND the buzzer (only stop it): the door must not buzz because of a stray command
+    try:
+        act("buzzer", {"action": "on", "seconds": 4})
+        refused = False
+    except Exception as e:  # noqa: BLE001
+        refused = "403" in str(e)
+    time.sleep(1)
+    record("the app cannot switch the buzzer on (the server refuses), and the door buzzer stays silent", refused and not d()["buzzer"])
 
     bad = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(bad)} of {len(results)} checks passed.")

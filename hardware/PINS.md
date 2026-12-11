@@ -19,7 +19,8 @@ Rules to remember:
 | Lock relay | 1 | proposed: 1 |
 | Buzzer | 1 | proposed: 2 |
 
-The door sketch is not finished yet. Only `firmware/door-node/config.h` has these proposed numbers.
+The door sketch is written (`firmware/door-node/`). The numbers are PROPOSED: the team's Proteus file shows the parts but not
+which pin each wire goes to in a form I could read, so please check them against the drawing and edit `config.h` if they differ.
 
 ## Plant node (ESP32-C3 Super Mini)
 

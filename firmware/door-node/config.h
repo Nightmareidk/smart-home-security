@@ -17,16 +17,6 @@
 #define RELAY_ON_LEVEL HIGH
 #define BUZZER_ON_LEVEL HIGH
 
-// ---- behaviour ----------------------------------------------------------------------------------------------------
-#define UNLOCK_DEFAULT_SECONDS 5   // how long the door stays open (contract: default 5, never more than 30)
-#define UNLOCK_MAX_SECONDS 30
-#define MAX_FAILS_BEFORE_LOCKOUT 5 // wrong fingers or PINs in a row
-#define LOCKOUT_SECONDS 30         // then the board ignores the fingerprint and the keypad for this long
-#define PIN_MAX_LENGTH 8
-#define PIN_IDLE_SECONDS 10        // a half typed PIN is forgotten after this
-#define BUZZER_MAX_SECONDS 600     // an alarm without "seconds" stops by itself after this
-
-// ---- network ------------------------------------------------------------------------------------------------------
-#define MQTT_PORT 8883             // TLS. Never port 1883.
-#define MQTT_USER "door-board"     // the login name in mosquitto/acl
-#define HEALTH_PORT 8000           // the house server, only used to read the time (see syncClock)
+// ---- timing ---------------------------------------------------------------------------------------------------------
+#define FINGER_POLL_MS 150         // how often the fingerprint sensor is asked if a finger is on the glass
+#define TICK_MS 20                 // the door logic runs this often. It never waits for Wi-Fi: the network has its own task
