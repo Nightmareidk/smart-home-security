@@ -1,0 +1,144 @@
+"""End-to-end check of the hardware-level simulations against the REAL server, broker and rules.
+
+Needs running: the secure broker, the house server (backend), plant_sim.py and cam_sim.py. It acts like the app (it uses the
+server's own API) and like a tester standing in the room (it uses the simulations' control ports), then checks that what
+the server and the alerts show matches what physically happened. Nothing is faked between the board logic and the server.
+
+    python hardware/e2e_check.py [--server http://127.0.0.1:8000] [--env-file ../backend/.env]
+
+The API token is read from the .env file and is never printed.
+"""
+import argparse
+import json
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+PLANT = "http://127.0.0.1:8770"
+CAM = "http://127.0.0.1:8771"
+results: list[tuple[str, bool, str]] = []
+
+
+def call(url: str, method="GET", body=None, token=None):
+    data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read() or b"null")
+
+
+def wait_for(check, timeout: float, every: float = 0.5):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            v = check()
+            if v:
+                return v
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(every)
+    return None
+
+
+def record(name: str, ok: bool, detail: str = ""):
+    results.append((name, ok, detail))
+    print(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--server", default="http://127.0.0.1:8000")
+    p.add_argument("--env-file", type=Path, default=Path(__file__).resolve().parents[2] / "backend" / ".env")
+    a = p.parse_args()
+    token = next((ln.split("=", 1)[1].strip() for ln in a.env_file.read_text(encoding="utf-8").splitlines() if ln.startswith("HOME_API_TOKEN=")), None)
+    if not token:
+        sys.exit("No HOME_API_TOKEN in the env file.")
+    state = lambda: call(f"{a.server}/api/state", token=token)  # noqa: E731
+    act = lambda name, body: call(f"{a.server}/api/actuators/{name}", "POST", body, token)  # noqa: E731
+    inject = lambda what, v=None: call(f"{PLANT}/inject/{what}" + (f"?value={v}" if v is not None else ""), "POST")  # noqa: E731
+    alerts_all = lambda: call(f"{a.server}/api/alerts?limit=200", token=token)  # noqa: E731
+    base_id = max([x["id"] for x in alerts_all()] or [0])  # only alerts created DURING this check count
+    alerts = lambda: [x for x in alerts_all() if x["id"] > base_id]  # noqa: E731
+
+    s = wait_for(lambda: (lambda x: x if x["env"] and x["soil"] and x["fire"] else None)(state()), 40)
+    record("server receives temperature, humidity, soil and fire from the plant board", bool(s))
+    if not s:
+        sys.exit(1)
+    truth = call(f"{PLANT}/state")
+    record("server's temperature matches the physical room (within 0.6 C)", abs(s["env"]["temp_c"] - truth["temp"]) < 0.6,
+           f"room {truth['temp']}, server {s['env']['temp_c']}")
+    record("server's humidity matches the physical room (within 2 %)", abs(s["env"]["humidity"] - truth["humidity"]) < 2.0,
+           f"room {truth['humidity']}, server {s['env']['humidity']}")
+    record("plant and camera boards show online", s["nodes"]["plant"] and s["nodes"]["cam"], str(s["nodes"]))
+
+    # the app switches the light on: command -> board -> relay -> state message -> server
+    act("light", {"action": "on"})
+    ok = wait_for(lambda: call(f"{PLANT}/state")["relays"]["light"] == 1 and state()["actuators"]["light"], 8)
+    record("app 'light on' reaches the relay and the server sees the board's confirmation", bool(ok))
+    # two claps toggle it off, and the server learns from the normal state message
+    inject("clap")
+    ok = wait_for(lambda: call(f"{PLANT}/state")["relays"]["light"] == 0 and not state()["actuators"]["light"], 10)
+    record("two claps switch the light and the server follows", bool(ok))
+
+    # the pump
+    before = state()["soil"][0]["moisture_pct"]
+    act("pump", {"action": "on", "seconds": 10})
+    on = wait_for(lambda: call(f"{PLANT}/state")["relays"]["pump"] == 1, 5)
+    off = wait_for(lambda: call(f"{PLANT}/state")["relays"]["pump"] == 0, 16)
+    after = wait_for(lambda: (lambda v: v if v > before + 4 else None)(state()["soil"][0]["moisture_pct"]), 12)
+    record("pump runs, stops by itself, and plant 1's moisture rises on the server", bool(on and off and after), f"{before} -> {after}")
+
+    # mold: humidifier on until the rule fires
+    inject("humidity", 66)
+    act("humidifier", {"action": "on"})
+    mold = wait_for(lambda: any(x["type"] == "mold_risk" for x in alerts()), 120, 2)
+    record("humid and warm air raises a mold-risk alert", bool(mold), f"humidity {call(f'{PLANT}/state')['humidity']}")
+    act("humidifier", {"action": "off"})
+    act("fan", {"action": "on"})
+    drier = wait_for(lambda: call(f"{PLANT}/state")["humidity"] < 60, 150, 2)
+    act("fan", {"action": "off"})
+    record("the fan dries the air again", bool(drier))
+
+    # dry plant. The server repeats the same alert at most every 5 minutes, so a second run right away may find the first
+    # run's alert: that is counted, and said so.
+    inject("soil", 60)
+    time.sleep(12)
+    inject("soil", 8)
+    dry = wait_for(lambda: any(x["type"] == "plant_dry" for x in alerts()), 40, 2)
+    note = ""
+    if not dry:
+        dry = any(x["type"] == "plant_dry" and time.time() - float(x.get("ts", 0)) < 300 for x in alerts_all())
+        note = "(raised less than 5 minutes ago, so the server did not repeat it)"
+    record("a dry plant raises a thirsty-plant alert", bool(dry), note)
+    inject("soil", 55)
+
+    # fire
+    inject("fire")
+    fire = wait_for(lambda: any(x["type"] == "fire" for x in alerts()), 40, 1)
+    record("flame and smoke raise a fire alert", bool(fire))
+    inject("fire_out")
+
+    # a dead BME680 must make the server stop trusting the room, not keep old numbers as new
+    t_before = state()["env"]["ts"]
+    inject("bme_dead")
+    time.sleep(25)
+    t_after = state()["env"]["ts"]
+    record("with the BME680 dead, no new environment readings arrive (nothing invented)", t_after == t_before)
+    call(f"{PLANT}/inject/repair", "POST")
+
+    # camera board offline
+    call(f"{CAM}/inject/offline", "POST")
+    off = wait_for(lambda: state()["nodes"]["cam"] is False, 10)
+    call(f"{CAM}/inject/online", "POST")
+    back = wait_for(lambda: state()["nodes"]["cam"] is True, 10)
+    record("the camera going offline and back is shown on the server", bool(off and back))
+
+    bad = [r for r in results if not r[1]]
+    print(f"\n{len(results) - len(bad)} of {len(results)} checks passed.")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -38,3 +38,6 @@ backend/data/
 
 # enrolled faces never go to GitHub
 ai/face/data/
+
+# simulation build output
+simulator/hardware/build/
