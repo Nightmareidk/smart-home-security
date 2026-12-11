@@ -14,19 +14,27 @@ Rules to remember:
 
 | Part | Pins | Pin numbers |
 |---|---|---|
-| Fingerprint AS608 | 2 (serial) | |
-| Keypad | 7 or 8 | |
-| Lock relay | 1 | |
-| Buzzer | 1 | |
+| Fingerprint AS608 | 2 (serial) | proposed: 44 (from the sensor's TX) and 43 |
+| Keypad | 7 or 8 | proposed 3 x 4: rows 10, 11, 12, 13, columns 16, 17, 18 |
+| Lock relay | 1 | proposed: 1 |
+| Buzzer | 1 | proposed: 2 |
+
+The door sketch is not finished yet. Only `firmware/door-node/config.h` has these proposed numbers.
 
 ## Plant node (ESP32-C3 Super Mini)
 
+PROPOSED numbers, the same as `firmware/plant-node/plant-node.ino`. They fit: 12 of the 13 usable pins. The four analog
+sensors are on ADC1 (GPIO 0 to 4), which keeps working with Wi-Fi on. Change them in the sketch if the wiring differs.
+
 | Part | Pins | Pin numbers |
 |---|---|---|
-| BME680 | 2 (I2C) | |
-| Soil sensor 1 and 2 | 2 (analog) | |
-| MAX9814 microphone | 1 (analog) | |
-| Pump relay | 1 | |
-| Grow light and lamp relay | 1 or 2 | |
-| Humidifier, fan relay | 1 or 2 | |
-| MQ-2, flame sensor | 2 | |
+| BME680 | 2 (I2C) | SDA 8, SCL 9 |
+| Soil sensor 1 and 2 | 2 (analog) | 0 and 1 |
+| MQ-2 (analog output) | 1 (analog) | 2 |
+| MAX9814 microphone | 1 (analog) | 3 |
+| Flame sensor (digital output) | 1 | 4 |
+| Light relay | 1 | 5 |
+| Grow light relay | 1 | 6 |
+| Pump relay | 1 | 7 |
+| Fan relay | 1 | 10 |
+| Humidifier relay | 1 | 20 |
