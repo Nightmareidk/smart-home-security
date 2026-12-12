@@ -11,6 +11,8 @@ Code for the ESP32 boards. Open the sketches in the Arduino IDE.
 Wi-Fi name, password and the server address go in a `secrets.h` file in each sketch folder.
 That file is ignored by git, so it never gets uploaded.
 
+The room board is moving to the ESP32-S3-CAM with an INMP441 microphone. See [docs/TEAM_NOTES.md](../docs/TEAM_NOTES.md).
+
 ## Status
 | Folder | State |
 |---|---|

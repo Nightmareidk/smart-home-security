@@ -1,0 +1,668 @@
+{
+ "version": 1,
+ "name": "Team17 room and camera board",
+ "parts": [
+  {
+   "id": "bme6801",
+   "type": "bme680",
+   "props": {
+    "address": 119,
+    "temperature": 22,
+    "humidity": 45,
+    "pressure": 1013.25,
+    "gas": 50
+   },
+   "x": 560,
+   "y": 120,
+   "rot": 0
+  },
+  {
+   "id": "mq21",
+   "type": "mq2",
+   "props": {
+    "gas": "lpg",
+    "r0": 10000,
+    "rl": 1000,
+    "threshold": 0.1,
+    "warmup": 20
+   },
+   "x": 480,
+   "y": -240,
+   "rot": 0
+  },
+  {
+   "id": "dht1",
+   "type": "dht",
+   "props": {
+    "model": "dht22",
+    "temperature": 22,
+    "humidity": 50,
+    "pullup": true,
+    "pullup_ohms": 5100
+   },
+   "x": -460,
+   "y": -260,
+   "rot": 0
+  },
+  {
+   "id": "buzzer1",
+   "type": "buzzer",
+   "props": {},
+   "x": 380,
+   "y": -180,
+   "rot": 0
+  },
+  {
+   "id": "flame1",
+   "type": "flame",
+   "props": {
+    "threshold": 0.5
+   },
+   "x": -540,
+   "y": 460,
+   "rot": 0
+  },
+  {
+   "id": "inmp4411",
+   "type": "inmp441",
+   "props": {
+    "sound": "tone",
+    "level": 70
+   },
+   "x": -80,
+   "y": -300,
+   "rot": 0
+  },
+  {
+   "id": "esp32s3cam1",
+   "type": "esp32s3cam",
+   "props": {
+    "wifiRssi": -52,
+    "wifiSsid": "Mokxi-Lab",
+    "wifiPassword": "breadboard",
+    "wifiMac": ""
+   },
+   "x": 20,
+   "y": -40,
+   "rot": 0
+  },
+  {
+   "id": "soilmoisture1",
+   "type": "soilmoisture",
+   "props": {
+    "dry": 2.55,
+    "wet": 1.27
+   },
+   "x": -760,
+   "y": -20,
+   "rot": 0
+  },
+  {
+   "id": "soilmoisture2",
+   "type": "soilmoisture",
+   "props": {
+    "dry": 2.55,
+    "wet": 1.27
+   },
+   "x": -740,
+   "y": 260,
+   "rot": 0
+  },
+  {
+   "id": "pcf1",
+   "type": "pcf8574",
+   "props": {},
+   "x": 900,
+   "y": 100,
+   "rot": 0
+  },
+  {
+   "id": "relays1",
+   "type": "relay8",
+   "props": {},
+   "x": 1140,
+   "y": 100,
+   "rot": 0
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "props": {
+    "value": 10000
+   },
+   "x": 820,
+   "y": -160,
+   "rot": 0
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "props": {
+    "value": 20000
+   },
+   "x": 820,
+   "y": -80,
+   "rot": 0
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "from": "esp32s3cam1:Gb",
+   "to": "bme6801:GND",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 300,
+     "y": 0
+    },
+    {
+     "x": 300,
+     "y": 360
+    },
+    {
+     "x": 620,
+     "y": 360
+    }
+   ]
+  },
+  {
+   "id": "w2",
+   "from": "bme6801:VIN",
+   "to": "esp32s3cam1:3V3",
+   "color": "#2f6fed",
+   "bends": [
+    {
+     "x": 600,
+     "y": 480
+    },
+    {
+     "x": -40,
+     "y": 480
+    },
+    {
+     "x": -40,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "w3",
+   "from": "bme6801:SDA",
+   "to": "esp32s3cam1:41",
+   "color": "#1f9d55",
+   "bends": [
+    {
+     "x": 660,
+     "y": 440
+    },
+    {
+     "x": 340,
+     "y": 440
+    },
+    {
+     "x": 340,
+     "y": 120
+    }
+   ]
+  },
+  {
+   "id": "w4",
+   "from": "bme6801:SCL",
+   "to": "esp32s3cam1:42",
+   "color": "#e8a33d",
+   "bends": [
+    {
+     "x": 640,
+     "y": 480
+    },
+    {
+     "x": 380,
+     "y": 480
+    },
+    {
+     "x": 380,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "id": "w5",
+   "from": "dht1:DATA",
+   "to": "esp32s3cam1:21",
+   "color": "#8a5cf5",
+   "bends": [
+    {
+     "x": -380,
+     "y": -60
+    },
+    {
+     "x": -120,
+     "y": -60
+    },
+    {
+     "x": -120,
+     "y": -260
+    },
+    {
+     "x": 340,
+     "y": -260
+    },
+    {
+     "x": 340,
+     "y": 340
+    }
+   ]
+  },
+  {
+   "id": "w6",
+   "from": "dht1:VCC",
+   "to": "esp32s3cam1:3V3",
+   "color": "#20b2c6",
+   "bends": [
+    {
+     "x": -400,
+     "y": -20
+    },
+    {
+     "x": -160,
+     "y": -20
+    },
+    {
+     "x": -160,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "w9",
+   "from": "esp32s3cam1:39",
+   "to": "flame1:DO",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 460,
+     "y": 160
+    },
+    {
+     "x": 460,
+     "y": 700
+    },
+    {
+     "x": -420,
+     "y": 700
+    }
+   ]
+  },
+  {
+   "id": "w10",
+   "from": "esp32s3cam1:3V3",
+   "to": "flame1:VCC",
+   "color": "#2f6fed",
+   "bends": [
+    {
+     "x": -200,
+     "y": 0
+    },
+    {
+     "x": -200,
+     "y": 740
+    },
+    {
+     "x": -440,
+     "y": 740
+    }
+   ]
+  },
+  {
+   "id": "w11",
+   "from": "dht1:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#1f9d55",
+   "bends": [
+    {
+     "x": -360,
+     "y": 420
+    }
+   ]
+  },
+  {
+   "id": "w12",
+   "from": "mq21:GND",
+   "to": "esp32s3cam1:Gc",
+   "color": "#e8a33d",
+   "bends": [
+    {
+     "x": 560,
+     "y": 240
+    },
+    {
+     "x": 620,
+     "y": 240
+    },
+    {
+     "x": 620,
+     "y": 400
+    }
+   ]
+  },
+  {
+   "id": "w13",
+   "from": "flame1:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#8a5cf5",
+   "bends": [
+    {
+     "x": -460,
+     "y": 780
+    },
+    {
+     "x": 60,
+     "y": 780
+    }
+   ]
+  },
+  {
+   "id": "w18",
+   "from": "esp32s3cam1:3V3b",
+   "to": "soilmoisture1:VCC",
+   "color": "#2f6fed",
+   "bends": [
+    {
+     "x": -40,
+     "y": 20
+    },
+    {
+     "x": -40,
+     "y": 180
+    },
+    {
+     "x": -700,
+     "y": 180
+    }
+   ]
+  },
+  {
+   "id": "w19",
+   "from": "soilmoisture2:VCC",
+   "to": "esp32s3cam1:3V3b",
+   "color": "#1f9d55",
+   "bends": [
+    {
+     "x": -680,
+     "y": 460
+    },
+    {
+     "x": -80,
+     "y": 460
+    },
+    {
+     "x": -80,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "id": "w20",
+   "from": "soilmoisture1:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#e8a33d",
+   "bends": [
+    {
+     "x": -720,
+     "y": 220
+    },
+    {
+     "x": -20,
+     "y": 220
+    },
+    {
+     "x": -20,
+     "y": 480
+    },
+    {
+     "x": 60,
+     "y": 480
+    }
+   ]
+  },
+  {
+   "id": "w21",
+   "from": "soilmoisture2:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#8a5cf5",
+   "bends": [
+    {
+     "x": -700,
+     "y": 740
+    },
+    {
+     "x": 60,
+     "y": 740
+    }
+   ]
+  },
+  {
+   "id": "w22",
+   "from": "soilmoisture2:AOUT",
+   "to": "esp32s3cam1:2",
+   "color": "#20b2c6",
+   "bends": [
+    {
+     "x": -660,
+     "y": 500
+    },
+    {
+     "x": 500,
+     "y": 500
+    },
+    {
+     "x": 500,
+     "y": 80
+    }
+   ]
+  },
+  {
+   "id": "w23",
+   "from": "soilmoisture1:AOUT",
+   "to": "esp32s3cam1:3",
+   "color": "#d94f9c",
+   "bends": [
+    {
+     "x": -680,
+     "y": 260
+    },
+    {
+     "x": -120,
+     "y": 260
+    },
+    {
+     "x": -120,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "id": "w24",
+   "from": "buzzer1:1",
+   "to": "esp32s3cam1:47",
+   "color": "#7a8290",
+   "bends": [
+    {
+     "x": 400,
+     "y": -40
+    },
+    {
+     "x": 300,
+     "y": -40
+    },
+    {
+     "x": 300,
+     "y": 320
+    }
+   ]
+  },
+  {
+   "id": "w25",
+   "from": "buzzer1:2",
+   "to": "esp32s3cam1:Gb",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 420,
+     "y": 100
+    },
+    {
+     "x": 400,
+     "y": 100
+    },
+    {
+     "x": 400,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "w8",
+   "from": "mq21:VCC",
+   "to": "esp32s3cam1:5V",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 540,
+     "y": -40
+    },
+    {
+     "x": 60,
+     "y": -40
+    }
+   ]
+  },
+  {
+   "id": "w100",
+   "from": "mq21:DO",
+   "to": "r1:1",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w101",
+   "from": "r1:2",
+   "to": "esp32s3cam1:38",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w102",
+   "from": "r1:2",
+   "to": "r2:1",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w103",
+   "from": "r2:2",
+   "to": "esp32s3cam1:Gc",
+   "color": "#333333"
+  },
+  {
+   "id": "w104",
+   "from": "pcf1:VCC",
+   "to": "esp32s3cam1:3V3",
+   "color": "#e14b4b"
+  },
+  {
+   "id": "w105",
+   "from": "pcf1:GND",
+   "to": "esp32s3cam1:Gc",
+   "color": "#333333"
+  },
+  {
+   "id": "w106",
+   "from": "pcf1:SDA",
+   "to": "esp32s3cam1:41",
+   "color": "#3b82f6"
+  },
+  {
+   "id": "w107",
+   "from": "pcf1:SCL",
+   "to": "esp32s3cam1:42",
+   "color": "#e8a33d"
+  },
+  {
+   "id": "w108",
+   "from": "relays1:VCC",
+   "to": "esp32s3cam1:5V",
+   "color": "#e14b4b"
+  },
+  {
+   "id": "w109",
+   "from": "relays1:GND",
+   "to": "esp32s3cam1:Gc",
+   "color": "#333333"
+  },
+  {
+   "id": "w110",
+   "from": "pcf1:P0",
+   "to": "relays1:IN1",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w111",
+   "from": "pcf1:P1",
+   "to": "relays1:IN2",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w112",
+   "from": "pcf1:P2",
+   "to": "relays1:IN3",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w113",
+   "from": "pcf1:P3",
+   "to": "relays1:IN4",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w114",
+   "from": "pcf1:P4",
+   "to": "relays1:IN5",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w200",
+   "from": "inmp4411:VDD",
+   "to": "esp32s3cam1:3V3b",
+   "color": "#7a8290"
+  },
+  {
+   "id": "w201",
+   "from": "inmp4411:GND",
+   "to": "esp32s3cam1:Gb",
+   "color": "#e14b4b"
+  },
+  {
+   "id": "w202",
+   "from": "inmp4411:LR",
+   "to": "esp32s3cam1:Gb",
+   "color": "#333333"
+  },
+  {
+   "id": "w203",
+   "from": "inmp4411:SCK",
+   "to": "esp32s3cam1:14",
+   "color": "#3b82f6"
+  },
+  {
+   "id": "w204",
+   "from": "inmp4411:WS",
+   "to": "esp32s3cam1:40",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w205",
+   "from": "inmp4411:SD",
+   "to": "esp32s3cam1:1",
+   "color": "#20b2c6"
+  }
+ ]
+}

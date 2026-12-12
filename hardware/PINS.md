@@ -10,6 +10,9 @@ Rules to remember:
   needs 2 and a 4x4 keypad needs 8. A 3x4 keypad needs 7.
 - Keep high-power parts (lock, pump, humidifier, heater) on relays with their own power supply.
 
+**13 December 2026:** the room sensors moved to one ESP32-S3-CAM board with an INMP441 microphone. Its wiring, and the
+door drawing points to check, are in [docs/TEAM_NOTES.md](../docs/TEAM_NOTES.md). The C3 table below is the old plan.
+
 ## Door node (ESP32-S3 T-Display)
 
 | Part | Pins | Pin numbers |

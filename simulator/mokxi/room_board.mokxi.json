@@ -1,0 +1,675 @@
+{
+ "version": 1,
+ "name": "Team17 room and camera board",
+ "parts": [
+  {
+   "id": "bme6801",
+   "type": "bme680",
+   "props": {
+    "address": 119,
+    "temperature": 22,
+    "humidity": 45,
+    "pressure": 1013.25,
+    "gas": 50
+   },
+   "x": 560,
+   "y": 120,
+   "rot": 0
+  },
+  {
+   "id": "mq21",
+   "type": "mq2",
+   "props": {
+    "gas": "lpg",
+    "r0": 10000,
+    "rl": 1000,
+    "threshold": 0.1,
+    "warmup": 20
+   },
+   "x": 480,
+   "y": -240,
+   "rot": 0
+  },
+  {
+   "id": "dht1",
+   "type": "dht",
+   "props": {
+    "model": "dht22",
+    "temperature": 22,
+    "humidity": 50,
+    "pullup": true,
+    "pullup_ohms": 5100
+   },
+   "x": -460,
+   "y": -260,
+   "rot": 0
+  },
+  {
+   "id": "buzzer1",
+   "type": "buzzer",
+   "props": {},
+   "x": 380,
+   "y": -180,
+   "rot": 0
+  },
+  {
+   "id": "flame1",
+   "type": "flame",
+   "props": {
+    "threshold": 0.5
+   },
+   "x": -540,
+   "y": 460,
+   "rot": 0
+  },
+  {
+   "id": "inmp4411",
+   "type": "inmp441",
+   "props": {
+    "sound": "tone",
+    "level": 70
+   },
+   "x": -80,
+   "y": -300,
+   "rot": 0
+  },
+  {
+   "id": "esp32s3cam1",
+   "type": "esp32s3cam",
+   "props": {
+    "wifiRssi": -52,
+    "wifiSsid": "Mokxi-Lab",
+    "wifiPassword": "breadboard",
+    "wifiMac": ""
+   },
+   "x": 20,
+   "y": -40,
+   "rot": 0
+  },
+  {
+   "id": "soilmoisture1",
+   "type": "soilmoisture",
+   "props": {
+    "dry": 2.55,
+    "wet": 1.27
+   },
+   "x": -760,
+   "y": -20,
+   "rot": 0
+  },
+  {
+   "id": "soilmoisture2",
+   "type": "soilmoisture",
+   "props": {
+    "dry": 2.55,
+    "wet": 1.27
+   },
+   "x": -740,
+   "y": 260,
+   "rot": 0
+  },
+  {
+   "id": "pcf1",
+   "type": "pcf8574",
+   "props": {},
+   "x": 900,
+   "y": 100,
+   "rot": 0
+  },
+  {
+   "id": "relays1",
+   "type": "relay8",
+   "props": {},
+   "x": 1140,
+   "y": 100,
+   "rot": 0
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "props": {
+    "value": 10000
+   },
+   "x": 820,
+   "y": -160,
+   "rot": 0
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "props": {
+    "value": 20000
+   },
+   "x": 820,
+   "y": -80,
+   "rot": 0
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "from": "esp32s3cam1:Gb",
+   "to": "bme6801:GND",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 300,
+     "y": 0
+    },
+    {
+     "x": 300,
+     "y": 360
+    },
+    {
+     "x": 620,
+     "y": 360
+    }
+   ]
+  },
+  {
+   "id": "w2",
+   "from": "bme6801:VIN",
+   "to": "esp32s3cam1:3V3",
+   "color": "#2f6fed",
+   "bends": [
+    {
+     "x": 600,
+     "y": 480
+    },
+    {
+     "x": -40,
+     "y": 480
+    },
+    {
+     "x": -40,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "w3",
+   "from": "bme6801:SDA",
+   "to": "esp32s3cam1:41",
+   "color": "#1f9d55",
+   "bends": [
+    {
+     "x": 660,
+     "y": 440
+    },
+    {
+     "x": 340,
+     "y": 440
+    },
+    {
+     "x": 340,
+     "y": 120
+    }
+   ]
+  },
+  {
+   "id": "w4",
+   "from": "bme6801:SCL",
+   "to": "esp32s3cam1:42",
+   "color": "#e8a33d",
+   "bends": [
+    {
+     "x": 640,
+     "y": 480
+    },
+    {
+     "x": 380,
+     "y": 480
+    },
+    {
+     "x": 380,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "id": "w5",
+   "from": "dht1:DATA",
+   "to": "esp32s3cam1:21",
+   "color": "#8a5cf5",
+   "bends": [
+    {
+     "x": -380,
+     "y": -60
+    },
+    {
+     "x": -120,
+     "y": -60
+    },
+    {
+     "x": -120,
+     "y": -260
+    },
+    {
+     "x": 340,
+     "y": -260
+    },
+    {
+     "x": 340,
+     "y": 340
+    }
+   ]
+  },
+  {
+   "id": "w6",
+   "from": "dht1:VCC",
+   "to": "esp32s3cam1:3V3",
+   "color": "#20b2c6",
+   "bends": [
+    {
+     "x": -400,
+     "y": -20
+    },
+    {
+     "x": -160,
+     "y": -20
+    },
+    {
+     "x": -160,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "w9",
+   "from": "esp32s3cam1:39",
+   "to": "flame1:DO",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 460,
+     "y": 160
+    },
+    {
+     "x": 460,
+     "y": 700
+    },
+    {
+     "x": -420,
+     "y": 700
+    }
+   ]
+  },
+  {
+   "id": "w10",
+   "from": "esp32s3cam1:3V3",
+   "to": "flame1:VCC",
+   "color": "#2f6fed",
+   "bends": [
+    {
+     "x": -200,
+     "y": 0
+    },
+    {
+     "x": -200,
+     "y": 740
+    },
+    {
+     "x": -440,
+     "y": 740
+    }
+   ]
+  },
+  {
+   "id": "w11",
+   "from": "dht1:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#1f9d55",
+   "bends": [
+    {
+     "x": -360,
+     "y": 420
+    }
+   ]
+  },
+  {
+   "id": "w12",
+   "from": "mq21:GND",
+   "to": "esp32s3cam1:Gc",
+   "color": "#e8a33d",
+   "bends": [
+    {
+     "x": 560,
+     "y": 240
+    },
+    {
+     "x": 620,
+     "y": 240
+    },
+    {
+     "x": 620,
+     "y": 400
+    }
+   ]
+  },
+  {
+   "id": "w13",
+   "from": "flame1:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#8a5cf5",
+   "bends": [
+    {
+     "x": -460,
+     "y": 780
+    },
+    {
+     "x": 60,
+     "y": 780
+    }
+   ]
+  },
+  {
+   "id": "w18",
+   "from": "esp32s3cam1:3V3b",
+   "to": "soilmoisture1:VCC",
+   "color": "#2f6fed",
+   "bends": [
+    {
+     "x": -40,
+     "y": 20
+    },
+    {
+     "x": -40,
+     "y": 180
+    },
+    {
+     "x": -700,
+     "y": 180
+    }
+   ]
+  },
+  {
+   "id": "w19",
+   "from": "soilmoisture2:VCC",
+   "to": "esp32s3cam1:3V3b",
+   "color": "#1f9d55",
+   "bends": [
+    {
+     "x": -680,
+     "y": 460
+    },
+    {
+     "x": -80,
+     "y": 460
+    },
+    {
+     "x": -80,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "id": "w20",
+   "from": "soilmoisture1:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#e8a33d",
+   "bends": [
+    {
+     "x": -720,
+     "y": 220
+    },
+    {
+     "x": -20,
+     "y": 220
+    },
+    {
+     "x": -20,
+     "y": 480
+    },
+    {
+     "x": 60,
+     "y": 480
+    }
+   ]
+  },
+  {
+   "id": "w21",
+   "from": "soilmoisture2:GND",
+   "to": "esp32s3cam1:G",
+   "color": "#8a5cf5",
+   "bends": [
+    {
+     "x": -700,
+     "y": 740
+    },
+    {
+     "x": 60,
+     "y": 740
+    }
+   ]
+  },
+  {
+   "id": "w22",
+   "from": "soilmoisture2:AOUT",
+   "to": "esp32s3cam1:2",
+   "color": "#20b2c6",
+   "bends": [
+    {
+     "x": -660,
+     "y": 500
+    },
+    {
+     "x": 500,
+     "y": 500
+    },
+    {
+     "x": 500,
+     "y": 80
+    }
+   ]
+  },
+  {
+   "id": "w23",
+   "from": "soilmoisture1:AOUT",
+   "to": "esp32s3cam1:3",
+   "color": "#d94f9c",
+   "bends": [
+    {
+     "x": -680,
+     "y": 260
+    },
+    {
+     "x": -120,
+     "y": 260
+    },
+    {
+     "x": -120,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "id": "w24",
+   "from": "buzzer1:1",
+   "to": "esp32s3cam1:47",
+   "color": "#7a8290",
+   "bends": [
+    {
+     "x": 400,
+     "y": -40
+    },
+    {
+     "x": 300,
+     "y": -40
+    },
+    {
+     "x": 300,
+     "y": 320
+    }
+   ]
+  },
+  {
+   "id": "w25",
+   "from": "buzzer1:2",
+   "to": "esp32s3cam1:Gb",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 420,
+     "y": 100
+    },
+    {
+     "x": 400,
+     "y": 100
+    },
+    {
+     "x": 400,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "w8",
+   "from": "mq21:VCC",
+   "to": "esp32s3cam1:5V",
+   "color": "#e14b4b",
+   "bends": [
+    {
+     "x": 540,
+     "y": -40
+    },
+    {
+     "x": 60,
+     "y": -40
+    }
+   ]
+  },
+  {
+   "id": "w100",
+   "from": "mq21:DO",
+   "to": "r1:1",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w101",
+   "from": "r1:2",
+   "to": "esp32s3cam1:38",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w102",
+   "from": "r1:2",
+   "to": "r2:1",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w103",
+   "from": "r2:2",
+   "to": "esp32s3cam1:Gc",
+   "color": "#333333"
+  },
+  {
+   "id": "w104",
+   "from": "pcf1:VCC",
+   "to": "esp32s3cam1:3V3",
+   "color": "#e14b4b"
+  },
+  {
+   "id": "w105",
+   "from": "pcf1:GND",
+   "to": "esp32s3cam1:Gc",
+   "color": "#333333"
+  },
+  {
+   "id": "w106",
+   "from": "pcf1:SDA",
+   "to": "esp32s3cam1:41",
+   "color": "#3b82f6"
+  },
+  {
+   "id": "w107",
+   "from": "pcf1:SCL",
+   "to": "esp32s3cam1:42",
+   "color": "#e8a33d"
+  },
+  {
+   "id": "w108",
+   "from": "relays1:VCC",
+   "to": "esp32s3cam1:5V",
+   "color": "#e14b4b"
+  },
+  {
+   "id": "w109",
+   "from": "relays1:GND",
+   "to": "esp32s3cam1:Gc",
+   "color": "#333333"
+  },
+  {
+   "id": "w110",
+   "from": "pcf1:P0",
+   "to": "relays1:IN1",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w111",
+   "from": "pcf1:P1",
+   "to": "relays1:IN2",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w112",
+   "from": "pcf1:P2",
+   "to": "relays1:IN3",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w113",
+   "from": "pcf1:P3",
+   "to": "relays1:IN4",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w114",
+   "from": "pcf1:P4",
+   "to": "relays1:IN5",
+   "color": "#22a35a"
+  },
+  {
+   "id": "w200",
+   "from": "inmp4411:VDD",
+   "to": "esp32s3cam1:3V3b",
+   "color": "#7a8290"
+  },
+  {
+   "id": "w201",
+   "from": "inmp4411:GND",
+   "to": "esp32s3cam1:Gb",
+   "color": "#e14b4b"
+  },
+  {
+   "id": "w202",
+   "from": "inmp4411:LR",
+   "to": "esp32s3cam1:Gb",
+   "color": "#333333"
+  },
+  {
+   "id": "w203",
+   "from": "inmp4411:SCK",
+   "to": "esp32s3cam1:14",
+   "color": "#3b82f6"
+  },
+  {
+   "id": "w204",
+   "from": "inmp4411:WS",
+   "to": "esp32s3cam1:40",
+   "color": "#d94f9c"
+  },
+  {
+   "id": "w205",
+   "from": "inmp4411:SD",
+   "to": "esp32s3cam1:1",
+   "color": "#20b2c6"
+  }
+ ],
+ "projects": {
+  "esp32s3cam1": {
+   "files": {
+    "sketch.ino": "// The brain of the plant board (ESP32-C3), written WITHOUT any Arduino calls.\n//\n// The same file runs in two places:\n//   1. On the board: plant-node.ino reads the real sensors, hands the numbers to this code, and sends the messages it makes.\n//   2. On the laptop: simulator/hardware/plant_sim.py compiles it into a library, feeds it the raw numbers a simulated\n//      sensor would give (ADC counts, resistance...), and sends the same messages over MQTT.\n// So calibration, filtering, claps, the pump limit, offline sensors and the messages are tested on the real code.\n\n#include <stdint.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n#if defined(_WIN32)\n#define PLANT_API __declspec(dllexport)\n#else\n#define PLANT_API\n#endif\n\n// ---- calibration (measure these on the real sensors, then change them here) ------------------------------------------\n#define SOIL_DRY_ADC 3431      // capacitive soil sensor in air: 12-bit ADC count at 0 %\n#define SOIL_WET_ADC 1709      // ... in water: count at 100 %\n#define SOIL_FAULT_LOW 200     // a count outside 200..3900 means the wire is loose or shorted: no reading is sent\n#define SOIL_FAULT_HIGH 3900\n#define GAS_CLEAN_ADC 400      // MQ-2 analog output in clean air (after warm-up) = 0\n#define GAS_FULL_ADC 3000      // ... at heavy smoke or gas = 100\n#define GAS_WARMUP_MS 20000    // the MQ-2 heater needs time: no gas value until then\n#define IAQ_BAD_OHM 5000.0f    // BME680 gas resistance that counts as 0 (bad air)\n#define IAQ_GOOD_OHM 200000.0f // ... and as 100 (clean air). A rough guide, not the Bosch BSEC value\n#define CLAP_AMPLITUDE 700     // MAX9814 swing above its resting level that counts as a clap\n#define CLAP_MIN_GAP_MS 120    // two claps must be at least this far apart, and not more than CLAP_MAX_GAP_MS\n#define CLAP_MAX_GAP_MS 1000\n#define PUMP_DEFAULT_S 10      // the pump always has a limit (contract: it must)\n#define PUMP_MAX_S 30\n\n#define ENV_EVERY_MS 5000\n#define SOIL_EVERY_MS 5000\n#define FIRE_EVERY_MS 2000\n\ntypedef struct {\n  uint16_t soil1_adc, soil2_adc;  // 0..4095\n  uint16_t gas_adc;               // MQ-2 AO pin\n  uint8_t flame_pin_low;          // 1 when the flame module pulls its output LOW (flame seen)\n  uint8_t bme_ok;                 // 0 when the BME680 did not answer\n  float bme_temp_c, bme_humidity, bme_pressure_hpa, bme_gas_ohm;\n} PlantInputs;\n\ntypedef struct { uint8_t light, growlight, pump, fan, humidifier; } PlantOutputs;  // 1 = relay on\n\nPLANT_API void plant_init(uint32_t now_ms);\nPLANT_API void plant_on_connect(void);                                 // queue \"online\" and every device state (retained)\nPLANT_API void plant_mic_sample(uint32_t now_ms, uint16_t adc);        // call about 1000 to 2000 times a second\nPLANT_API void plant_tick(uint32_t now_ms, const PlantInputs *in);     // call about every 100 ms\nPLANT_API void plant_command(const char *topic, const char *payload, uint32_t now_ms);\nPLANT_API int plant_pop(char *topic, int topic_cap, char *payload, int payload_cap, int *retained);  // 1 = got a message\nPLANT_API void plant_outputs(PlantOutputs *out);\n\n#ifdef __cplusplus\n}\n#endif\n\n\n\n#include <math.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nnamespace {\n\nconst int NDEV = 5;\nconst char *const DEV[NDEV] = {\"light\", \"growlight\", \"pump\", \"fan\", \"humidifier\"};\n\nstruct Msg { char topic[64]; char payload[200]; uint8_t retained; };\nconst int QN = 32;\nMsg queue_[QN];\nint qhead = 0, qtail = 0;\n\nbool on_[NDEV];\nbool has_off_[NDEV];\nuint32_t off_at_[NDEV];\n\n// readings (filtered)\nconst int WIN = 16;\nuint16_t soil_win[2][WIN];\nint soil_n = 0, soil_i = 0;\nuint16_t gas_win[WIN];\nint gas_n = 0, gas_i = 0;\nuint8_t flame_run = 0, flame_clear_run = 0;\nbool flame_state = false;\nuint32_t boot_ms = 0;\nuint32_t next_env = 0, next_soil = 0, next_fire = 0;\nbool fire_changed = false;\n\n// microphone\nfloat mic_bias = 2048.0f;\nuint32_t last_clap = 0, clap_refractory_until = 0;\nbool have_clap = false;\n\ninline bool due(uint32_t now, uint32_t t) { return (int32_t)(now - t) >= 0; }\n\nvoid push(const char *topic, const char *payload, bool retained) {\n  int next = (qtail + 1) % QN;\n  if (next == qhead) qhead = (qhead + 1) % QN;  // queue full: drop the oldest, never block\n  snprintf(queue_[qtail].topic, sizeof queue_[qtail].topic, \"%s\", topic);\n  snprintf(queue_[qtail].payload, sizeof queue_[qtail].payload, \"%s\", payload);\n  queue_[qtail].retained = retained ? 1 : 0;\n  qtail = next;\n}\n\nvoid push_state(int d) {\n  char topic[64], body[32];\n  snprintf(topic, sizeof topic, \"home/actuator/%s/state\", DEV[d]);\n  snprintf(body, sizeof body, \"{\\\"on\\\": %s}\", on_[d] ? \"true\" : \"false\");\n  push(topic, body, true);\n}\n\nvoid set_device(int d, bool on, bool has_off, uint32_t off_at) {\n  bool changed = on_[d] != on;\n  on_[d] = on;\n  has_off_[d] = on && has_off;\n  off_at_[d] = off_at;\n  if (changed) push_state(d);\n}\n\nfloat clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }\n\nuint16_t average(const uint16_t *w, int n) {\n  uint32_t s = 0;\n  for (int i = 0; i < n; i++) s += w[i];\n  return n ? (uint16_t)(s / n) : 0;\n}\n\n// Tiny JSON reading, enough for {\"action\": \"on\", \"seconds\": 10}. Anything else is ignored.\nbool read_action(const char *json, char *out, int cap) {\n  const char *p = strstr(json, \"\\\"action\\\"\");\n  if (!p) return false;\n  p = strchr(p + 8, ':');\n  if (!p) return false;\n  p = strchr(p, '\"');\n  if (!p) return false;\n  p++;\n  int i = 0;\n  while (*p && *p != '\"' && i < cap - 1) out[i++] = *p++;\n  out[i] = 0;\n  return *p == '\"';\n}\n\nbool read_seconds(const char *json, long *out) {\n  const char *p = strstr(json, \"\\\"seconds\\\"\");\n  if (!p) return false;\n  p = strchr(p + 9, ':');\n  if (!p) return false;\n  p++;\n  while (*p == ' ') p++;\n  char *end = 0;\n  double v = strtod(p, &end);\n  if (end == p || v != v || v < 1 || v > 86400) return false;\n  *out = (long)v;\n  return true;\n}\n\nvoid send_env(const PlantInputs *in) {\n  if (!in->bme_ok) return;  // a sensor that does not answer sends nothing: no made-up values\n  char body[160];\n  float iaq = 100.0f * (log10f(in->bme_gas_ohm) - log10f(IAQ_BAD_OHM)) / (log10f(IAQ_GOOD_OHM) - log10f(IAQ_BAD_OHM));\n  iaq = clampf(iaq, 0, 100);\n  int n = snprintf(body, sizeof body, \"{\\\"temp_c\\\": %.1f, \\\"humidity\\\": %.1f\", in->bme_temp_c, in->bme_humidity);\n  if (in->bme_gas_ohm > 0) n += snprintf(body + n, sizeof body - n, \", \\\"iaq\\\": %d\", (int)(iaq + 0.5f));\n  if (in->bme_pressure_hpa > 300) n += snprintf(body + n, sizeof body - n, \", \\\"pressure_hpa\\\": %d\", (int)(in->bme_pressure_hpa + 0.5f));\n  snprintf(body + n, sizeof body - n, \"}\");\n  push(\"home/env/bathroom\", body, false);\n}\n\nvoid send_soil() {\n  char body[160];\n  int n = snprintf(body, sizeof body, \"{\\\"plants\\\": [\");\n  bool first = true;\n  for (int p = 0; p < 2; p++) {\n    uint16_t adc = average(soil_win[p], soil_n);\n    if (adc < SOIL_FAULT_LOW || adc > SOIL_FAULT_HIGH) continue;  // loose wire: leave this plant out\n    float pct = clampf(100.0f * (float)(SOIL_DRY_ADC - adc) / (float)(SOIL_DRY_ADC - SOIL_WET_ADC), 0, 100);\n    n += snprintf(body + n, sizeof body - n, \"%s{\\\"id\\\": %d, \\\"moisture_pct\\\": %d}\", first ? \"\" : \", \", p + 1, (int)(pct + 0.5f));\n    first = false;\n  }\n  if (first) return;  // no plant could be read\n  snprintf(body + n, sizeof body - n, \"]}\");\n  push(\"home/plant/soil\", body, false);\n}\n\nvoid send_fire(uint32_t now) {\n  char body[96];\n  int n = snprintf(body, sizeof body, \"{\\\"flame\\\": %s\", flame_state ? \"true\" : \"false\");\n  if ((uint32_t)(now - boot_ms) >= GAS_WARMUP_MS && gas_n > 0) {\n    float lvl = clampf(100.0f * (float)(average(gas_win, gas_n) - GAS_CLEAN_ADC) / (float)(GAS_FULL_ADC - GAS_CLEAN_ADC), 0, 100);\n    n += snprintf(body + n, sizeof body - n, \", \\\"gas_level\\\": %d\", (int)(lvl + 0.5f));\n  }\n  snprintf(body + n, sizeof body - n, \"}\");\n  push(\"home/sensor/fire\", body, false);\n}\n\n}  // namespace\n\nextern \"C\" {\n\nvoid plant_init(uint32_t now_ms) {\n  qhead = qtail = 0;\n  for (int d = 0; d < NDEV; d++) { on_[d] = false; has_off_[d] = false; off_at_[d] = 0; }  // every relay starts OFF\n  soil_n = soil_i = gas_n = gas_i = 0;\n  flame_run = flame_clear_run = 0;\n  flame_state = false;\n  boot_ms = now_ms;\n  next_env = next_soil = next_fire = now_ms + 1000;\n  mic_bias = 2048.0f;\n  have_clap = false;\n  last_clap = clap_refractory_until = 0;\n}\n\nvoid plant_on_connect(void) {\n  push(\"home/node/plant/status\", \"{\\\"online\\\": true}\", true);\n  for (int d = 0; d < NDEV; d++) push_state(d);\n}\n\nvoid plant_mic_sample(uint32_t now_ms, uint16_t adc) {\n  float x = (float)adc;\n  float amp = fabsf(x - mic_bias);\n  if (amp < CLAP_AMPLITUDE / 2) mic_bias += (x - mic_bias) * 0.002f;  // follow the resting level slowly, never during a bang\n  if (have_clap && (uint32_t)(now_ms - last_clap) > CLAP_MAX_GAP_MS) have_clap = false;\n  if (amp < CLAP_AMPLITUDE || !due(now_ms, clap_refractory_until)) return;\n  clap_refractory_until = now_ms + CLAP_MIN_GAP_MS;  // one bang is one clap, however long it rings\n  if (have_clap && (uint32_t)(now_ms - last_clap) >= CLAP_MIN_GAP_MS) {\n    have_clap = false;\n    clap_refractory_until = now_ms + CLAP_MAX_GAP_MS;  // ignore the echo and a third clap\n    set_device(0, !on_[0], false, 0);                  // two claps toggle the light; the normal state message tells the server\n  } else {\n    have_clap = true;\n    last_clap = now_ms;\n  }\n}\n\nvoid plant_tick(uint32_t now_ms, const PlantInputs *in) {\n  // sensors, filtered over the last second and a half\n  soil_win[0][soil_i] = in->soil1_adc;\n  soil_win[1][soil_i] = in->soil2_adc;\n  soil_i = (soil_i + 1) % WIN;\n  if (soil_n < WIN) soil_n++;\n  gas_win[gas_i] = in->gas_adc;\n  gas_i = (gas_i + 1) % WIN;\n  if (gas_n < WIN) gas_n++;\n\n  // flame: three equal reads in a row, so one flicker does nothing\n  if (in->flame_pin_low) { flame_run = flame_run < 255 ? flame_run + 1 : 255; flame_clear_run = 0; }\n  else { flame_clear_run = flame_clear_run < 255 ? flame_clear_run + 1 : 255; flame_run = 0; }\n  if (!flame_state && flame_run >= 3) { flame_state = true; fire_changed = true; }\n  if (flame_state && flame_clear_run >= 10) { flame_state = false; fire_changed = true; }\n\n  // timers of the switches: the pump (and anything with \"seconds\") turns itself off\n  for (int d = 0; d < NDEV; d++)\n    if (on_[d] && has_off_[d] && due(now_ms, off_at_[d])) set_device(d, false, false, 0);\n\n  if (due(now_ms, next_env)) { next_env = now_ms + ENV_EVERY_MS; send_env(in); }\n  if (due(now_ms, next_soil) && soil_n >= 4) { next_soil = now_ms + SOIL_EVERY_MS; send_soil(); }\n  if (fire_changed || due(now_ms, next_fire)) { fire_changed = false; next_fire = now_ms + FIRE_EVERY_MS; send_fire(now_ms); }\n}\n\nvoid plant_command(const char *topic, const char *payload, uint32_t now_ms) {\n  if (!topic || !payload) return;\n  static const char prefix[] = \"home/actuator/\";\n  static const char suffix[] = \"/command\";\n  size_t tl = strlen(topic);\n  if (tl <= sizeof prefix + sizeof suffix - 2 || strncmp(topic, prefix, sizeof prefix - 1) != 0) return;\n  if (strcmp(topic + tl - (sizeof suffix - 1), suffix) != 0) return;\n  char name[24];\n  size_t nl = tl - (sizeof prefix - 1) - (sizeof suffix - 1);\n  if (nl >= sizeof name) return;\n  memcpy(name, topic + sizeof prefix - 1, nl);\n  name[nl] = 0;\n  int d = -1;\n  for (int i = 0; i < NDEV; i++) if (strcmp(name, DEV[i]) == 0) d = i;\n  if (d < 0) return;  // buzzer and heater are not on this board\n  if (strlen(payload) > 120) return;\n\n  char action[8];\n  if (!read_action(payload, action, sizeof action)) return;\n  if (strcmp(action, \"off\") == 0) { set_device(d, false, false, 0); return; }\n  if (strcmp(action, \"on\") != 0) return;\n  long seconds = 0;\n  bool has = read_seconds(payload, &seconds);\n  if (d == 2) {  // the pump ALWAYS has a limit\n    if (!has) seconds = PUMP_DEFAULT_S;\n    if (seconds > PUMP_MAX_S) seconds = PUMP_MAX_S;\n    has = true;\n  }\n  set_device(d, true, has, now_ms + (uint32_t)seconds * 1000u);\n}\n\nint plant_pop(char *topic, int topic_cap, char *payload, int payload_cap, int *retained) {\n  if (qhead == qtail) return 0;\n  snprintf(topic, topic_cap, \"%s\", queue_[qhead].topic);\n  snprintf(payload, payload_cap, \"%s\", queue_[qhead].payload);\n  *retained = queue_[qhead].retained;\n  qhead = (qhead + 1) % QN;\n  return 1;\n}\n\nvoid plant_outputs(PlantOutputs *out) {\n  out->light = on_[0]; out->growlight = on_[1]; out->pump = on_[2]; out->fan = on_[3]; out->humidifier = on_[4];\n}\n\n}  // extern \"C\"\n\n// INMP441 samples to the 0..4095 scale that plant_mic_sample() expects (resting level 2048).\n#include <stdint.h>\n#include <stdlib.h>\n#define MIC_RATE 16000        // samples a second\n#define MIC_CHUNK 16          // 1 ms of sound\n#define MIC_SHIFT 18          // lower number = more sensitive to claps\n\n// Returns the loudest point of one chunk. dc is the mic's resting level and is followed slowly.\nstatic uint16_t mic_level(const int32_t *raw, int n, float *dc) {\n  float loud = 0;\n  for (int i = 0; i < n; i++) {\n    float x = (float)(raw[i] >> MIC_SHIFT);\n    float d = x - *dc;\n    *dc += d * 0.001f;\n    if (d > loud || -d > loud) loud = d < 0 ? -d : d;\n  }\n  float v = 2048.0f + loud;\n  return v > 4095.0f ? 4095 : (uint16_t)v;\n}\n\n// Room and camera board test (ESP32-S3-CAM), for the Mokxi online simulator (app.mokxi.com).\n// build.py puts plant_core.h, plant_core.cpp and mic_level.h above this part.\n// Mic: INMP441. VDD to 3V3, GND and L/R to GND, SCK to 14, WS to 40, SD to 1.\n// The camera is not simulated. The smoke sensor must be on 5 V, with 10k and 20k resistors on its DO wire.\n#include <Wire.h>\n#include <driver/i2s.h>\n#include <Adafruit_Sensor.h>\n#include <Adafruit_BME680.h>\n#include <DHT.h>\n\nAdafruit_BME680 bme;\nDHT dht(21, DHT22);\nconst int PIN_MIC_SD = 1, PIN_MIC_SCK = 14, PIN_MIC_WS = 40, PIN_SOIL2 = 2, PIN_SOIL1 = 3, PIN_MQ = 38, PIN_FLAME = 39, PIN_BUZ = 47;\nPlantInputs in;\nuint32_t lastTick = 0, lastRead = 0, lastBme = 0;\nString line;\n\n// Relays on the PCF8574 pin expander: P0 room light, P1 grow light, P2 pump, P3 fan, P4 fog. 0 = relay on.\nuint8_t relayByte = 0xFF;\nvoid writeRelays() {\n  PlantOutputs o;\n  plant_outputs(&o);\n  uint8_t on = o.light | (o.growlight << 1) | (o.pump << 2) | (o.fan << 3) | (o.humidifier << 4);\n  uint8_t b = ~on;\n  if (b != relayByte) {\n    relayByte = b;\n    Wire.beginTransmission(0x20);\n    Wire.write(b);\n    int e = Wire.endTransmission();\n    Serial.printf(\"%.1fs RELAYS light=%d grow=%d pump=%d fan=%d fog=%d i2c=%d\\n\", millis() / 1000.0,\n                  o.light, o.growlight, o.pump, o.fan, o.humidifier, e);\n  }\n}\n\n// The INMP441 is a digital (I2S) mic. The buffer holds 256 ms, so slow sensor reads do not lose a clap.\nbool micOk = false;\nfloat micDc = 0;\nuint32_t micHeard = 0;  // last time the mic sent anything but zeros\nint32_t micBuf[4096];\n\nbool micBegin() {\n  i2s_config_t cfg = {};\n  cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);\n  cfg.sample_rate = MIC_RATE;\n  cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;\n  cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;\n  cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;\n  cfg.dma_buf_count = 8;\n  cfg.dma_buf_len = 512;\n  i2s_pin_config_t pins = {};\n  pins.mck_io_num = I2S_PIN_NO_CHANGE;\n  pins.bck_io_num = PIN_MIC_SCK;\n  pins.ws_io_num = PIN_MIC_WS;\n  pins.data_out_num = I2S_PIN_NO_CHANGE;\n  pins.data_in_num = PIN_MIC_SD;\n  return i2s_driver_install(I2S_NUM_0, &cfg, 0, NULL) == ESP_OK && i2s_set_pin(I2S_NUM_0, &pins) == ESP_OK;\n}\n\nvoid micRead() {\n  if (!micOk) return;\n  size_t bytes = 0;\n  i2s_read(I2S_NUM_0, micBuf, sizeof micBuf, &bytes, 0);  // no waiting: \"timeout\" only means the buffer is not full yet\n  int n = bytes / sizeof micBuf[0];\n  uint32_t now = millis();\n  for (int i = 0; i < n; i++)\n    if (micBuf[i]) { micHeard = now; break; }\n  for (int i = 0; i + MIC_CHUNK <= n; i += MIC_CHUNK) {\n    uint32_t age = (n - i - MIC_CHUNK) / (MIC_RATE / 1000);\n    plant_mic_sample(now - age, mic_level(micBuf + i, MIC_CHUNK, &micDc));\n  }\n}\n\nvoid setup() {\n  Serial.begin(115200);\n  Wire.begin(41, 42);\n  in.bme_ok = bme.begin(0x77) ? 1 : 0;\n  dht.begin();\n  pinMode(PIN_MQ, INPUT);\n  pinMode(PIN_FLAME, INPUT);\n  pinMode(PIN_BUZ, OUTPUT);\n  Serial.println(in.bme_ok ? \"BME680 found\" : \"BME680 NOT found\");\n  micOk = micBegin();\n  Serial.println(micOk ? \"INMP441 started\" : \"INMP441 NOT started\");\n  plant_init(millis());\n  plant_on_connect();\n}\n\nvoid loop() {\n  uint32_t now = millis();\n  micRead();\n  if (now - lastBme >= 1000) {\n    lastBme = now;\n    if (in.bme_ok && bme.performReading()) {\n      in.bme_temp_c = bme.temperature;\n      in.bme_humidity = bme.humidity;\n      in.bme_pressure_hpa = bme.pressure / 100.0;\n      in.bme_gas_ohm = bme.gas_resistance;\n    }\n  }\n  if (now - lastTick >= 100) {\n    lastTick = now;\n    in.soil1_adc = analogRead(PIN_SOIL1);\n    in.soil2_adc = analogRead(PIN_SOIL2);\n    in.gas_adc = digitalRead(PIN_MQ) == LOW ? GAS_FULL_ADC : GAS_CLEAN_ADC;\n    in.flame_pin_low = digitalRead(PIN_FLAME) == LOW;\n    plant_tick(now, &in);\n    writeRelays();\n    digitalWrite(PIN_BUZ, in.flame_pin_low || (now > 20000 && in.gas_adc == GAS_FULL_ADC));\n  }\n  while (Serial.available()) {  // type: topic {json}\n    char c = Serial.read();\n    if (c == '\\n') {\n      int s = line.indexOf(' ');\n      if (s > 0) {\n        plant_command(line.substring(0, s).c_str(), line.substring(s + 1).c_str(), millis());\n        Serial.println(\"command: \" + line);\n      }\n      line = \"\";\n    } else {\n      line += c;\n    }\n  }\n  char t[80], p[200];\n  int ret;\n  while (plant_pop(t, sizeof t, p, sizeof p, &ret)) {\n    Serial.print(millis() / 1000.0, 1);\n    Serial.print(\"s \");\n    Serial.print(t);\n    Serial.print(\" \");\n    Serial.println(p);\n  }\n  if (now - lastRead >= 5000) {\n    lastRead = now;\n    if (!micOk || millis() - micHeard > 5000) Serial.println(\"INMP441 silent: check 3V3, GND, L/R and pins 14, 40, 1\");\n    Serial.printf(\"%.1fs RAW bmeT=%.2f bmeH=%.2f dhtT=%.1f dhtH=%.1f soil1=%d soil2=%d mqDO=%d flameDO=%d buzzer=%d\\n\",\n                  now / 1000.0, in.bme_temp_c, in.bme_humidity, dht.readTemperature(), dht.readHumidity(),\n                  in.soil1_adc, in.soil2_adc, digitalRead(PIN_MQ), digitalRead(PIN_FLAME), digitalRead(PIN_BUZ));\n  }\n  delay(1);\n}\n"
+   }
+  }
+ }
+}
