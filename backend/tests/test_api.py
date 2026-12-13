@@ -102,16 +102,31 @@ def test_unlock_always_has_a_re_lock_time(client):
     assert client.published[-1][1] == {"action": "lock"}
 
 
-def test_face_unlock_is_logged_with_the_name_and_marks_them_home(client):
-    r = client.post("/api/door", headers=AUTH, json={"action": "unlock", "source": "face", "user": "sara"})
-    assert r.status_code == 200
-    log = client.get("/api/access", headers=AUTH).json()
-    assert log[0]["method"] == "face" and log[0]["user"] == "sara" and log[0]["success"] is True
-    people = client.get("/api/state", headers=AUTH).json()["people"]
-    assert any(p["name"] == "sara" and p["present"] for p in people)
-    # a face unlock without a name is refused
-    r = client.post("/api/door", headers=AUTH, json={"action": "unlock", "source": "face"})
+@pytest.mark.parametrize("body", [{"source": "face", "user": "sara"}, {"source": "face"}, {"source": "face", "seconds": 3}])
+def test_face_recognition_can_never_unlock_the_door(client, body):
+    """Opening the door by face was removed (Stage 3.1): a photo or a screen can fool a camera. Nothing is sent to the
+    door, nothing is logged as an opening, and nobody is marked as home."""
+    r = client.post("/api/door", headers=AUTH, json={"action": "unlock", **body})
     assert r.status_code == 403
+    assert "face" in r.json()["detail"] and "fingerprint sensor or the keypad" in r.json()["detail"]
+    assert not any(topic == "home/door/command" for topic, _ in client.published)
+    assert client.get("/api/access", headers=AUTH).json() == []
+    people = client.get("/api/state", headers=AUTH).json()["people"]
+    assert not any(p["name"] == "sara" and p["present"] for p in people)
+
+
+@pytest.mark.parametrize("source", ["voice", "face"])
+def test_a_refused_unlock_only_names_the_ways_that_can_open_the_door(client, source):
+    detail = client.post("/api/door", headers=AUTH, json={"action": "unlock", "source": source}).json()["detail"]
+    assert detail.endswith("Use the app, the fingerprint sensor or the keypad.")
+    assert "or face" not in detail and "your face" not in detail
+
+
+def test_the_app_can_still_unlock_and_anyone_may_lock(client):
+    assert client.post("/api/door", headers=AUTH, json={"action": "unlock", "source": "app"}).status_code == 200
+    assert client.get("/api/access", headers=AUTH).json()[0]["method"] == "app"
+    for source in ("app", "voice", "face", "auto"):
+        assert client.post("/api/door", headers=AUTH, json={"action": "lock", "source": source}).status_code == 200
 
 
 def test_commands_fail_cleanly_when_the_broker_is_down(client):

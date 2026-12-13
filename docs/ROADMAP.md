@@ -20,7 +20,7 @@ joining them is easy.
 
 - The mold part is a **mold-risk alert** (damp and warm for a set time) in the app, plus the
   molecular student's final experiment, which is separate from the cost list.
-- We added plant care, clap light switch, door unlock by fingerprint, face or password,
+- We added plant care, clap light switch, door unlock by fingerprint or password (face unlock was later removed),
   "who is home", fire detection and the Jarvis voice assistant.
 - All AI runs on a team laptop. There is no Raspberry Pi.
 - The finished product has an **app** that controls and shows all of this.
@@ -56,8 +56,8 @@ mold-risk numbers raise an alert in the app.
 ### S4: Camera AI (laptop webcam first)
 - [x] `ai/vision/`: people from the webcam or camera stream (version 1). Fire and smoke need a trained model.
 - [x] `ai/face/`: known faces, "who is home", strangers flagged. Stage 3.1: runs inside the one camera program;
-  door opening by face switched off until the server's own setting and photo tests exist (Stage 3.2).
-- [x] Door access log (who, which method, success or fail), including face.
+  door opening by face removed: the camera programs cannot open the door and the server refuses it.
+- [x] Door access log (who, which method, success or fail).
 
 ### S5: Jarvis
 - [ ] `ai/jarvis/`: wake word, speech to text, language model, spoken replies.

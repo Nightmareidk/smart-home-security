@@ -24,6 +24,8 @@ SAVED_CLIMATE = ("temp_c", "humidity", "iaq")  # air pressure is not saved
 PUMP_MAX_SECONDS = 60.0
 PUMP_DEFAULT_SECONDS = 10.0
 DOOR_UNLOCK_DEFAULT_SECONDS = 5.0
+# The only ways the door can be opened. Never by voice, typed text or face recognition.
+DOOR_WAYS_IN = "Use the app, the fingerprint sensor or the keypad."
 # The fire sensors whose danger is saved, and their names in the settings table (danger.flame and danger.gas).
 DANGER_SENSORS = {"flame": "flame", "gas_level": "gas"}
 # Open apps get a state message at least this often, so they can tell when the messages have stopped.
@@ -379,21 +381,21 @@ class Hub:
 
     def set_door(self, cmd: DoorCommand) -> dict:
         if cmd.action == "unlock" and cmd.source == "voice":
-            raise CommandRefused("The door cannot be unlocked by voice. Use the app, fingerprint, keypad or face.")
+            raise CommandRefused(f"The door cannot be unlocked by voice. {DOOR_WAYS_IN}")
+        if cmd.action == "unlock" and cmd.source == "face":
+            # Removed in Stage 3.1: a printed photo or a screen can fool a camera. No program may open the door by face.
+            raise CommandRefused(f"The door cannot be unlocked by face recognition. {DOOR_WAYS_IN}")
         payload: dict = {"action": cmd.action}
         if cmd.action == "unlock":
             # The board locks the door again by itself, so it is never left open.
             payload["seconds"] = cmd.seconds or DOOR_UNLOCK_DEFAULT_SECONDS
-        if cmd.action == "unlock" and cmd.source == "face" and not cmd.user:
-            raise CommandRefused("Face unlock needs the name of the person.")
         if not self.publish("home/door/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
         self.state.pending["door"] = Pending(cmd.action, self.now(), self.steady())
         self.state.refused.pop("door", None)
         if cmd.action == "unlock":
             now = self.now()
-            method = "face" if cmd.source == "face" else "app"
-            self.db.add_access(now, method, cmd.user, True)
+            self.db.add_access(now, "app", cmd.user, True)
             if cmd.user:
                 self.state.mark_present(cmd.user, now)
         return payload

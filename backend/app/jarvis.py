@@ -1685,7 +1685,7 @@ async def _run(hub: Hub, text: str, llm: "Intelligence | Provider | None", inten
             device = NICE[intent.device]
             return Reply(False, f'Do you want the {device} on or off? Please say the whole command, such as "turn on the {device}".', kind)
         if kind == "door_unlock":
-            return Reply(False, "I cannot unlock the door by voice or text, so I have not done anything. Use the app, the fingerprint sensor, the keypad or your face.", kind)
+            return Reply(False, "I cannot unlock the door by voice or text, so I have not done anything. Use the app, the fingerprint sensor or the keypad.", kind)
         if kind == "disarm":
             return Reply(False, "I cannot turn security off by voice or text, so I have not done anything. Use the Security screen in the app.", kind)
         if kind == "door_lock":

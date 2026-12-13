@@ -84,6 +84,17 @@ def test_refused_sentences_stay_refused(house, text):
 def test_the_door_is_never_unlocked_and_the_reply_says_so(house, text):
     reply = house.say(text)
     assert reply.intent == "door_unlock" and "I cannot unlock the door" in reply.text and calls(house) == []
+    # J01: only the ways that really open the door. Face recognition never opens it (removed in Stage 3.1).
+    assert reply.text.endswith("Use the app, the fingerprint sensor or the keypad.")
+    assert "face" not in reply.text.lower()
+
+
+@pytest.mark.parametrize("text", ["Unlock the door with my face", "Can face recognition open the door?", "help",
+                                  "what can you do", "Open the door, I am at the camera", "how do I get in"])
+def test_jarvis_never_suggests_the_face_as_a_way_to_open_the_door(house, text):
+    reply = house.say(text)
+    assert calls(house) == []
+    assert not ("face" in reply.text.lower() and ("unlock" in reply.text.lower() or "open" in reply.text.lower())), reply.text
 
 
 # ---------------------------------------------------------------- wishes: asked back, carried out only after "yes"

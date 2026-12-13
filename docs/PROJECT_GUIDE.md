@@ -13,7 +13,7 @@ version added), and the README inside each folder.
 A **smart home security system** built on a small model house. It:
 
 - watches the door with a camera and AI (finds people), and recognises known faces so it knows who is home,
-- opens the door by fingerprint, PIN, or (optionally) a recognised face, and logs every try,
+- opens the door by fingerprint, PIN or the app (never by voice or face recognition), and logs every try,
 - warns about fire and smoke (camera AI, a flame sensor and a gas sensor),
 - warns when a damp, warm area (a "bathroom corner") reaches conditions where mold grows (a **mold-risk** alert),
 - looks after plants (soil sensors, a pump with a time limit, a grow light),
@@ -139,7 +139,7 @@ Tests (run them after every change): `python -m pytest` in `backend/` (70), `ai/
 
 **Safety and design rules that must not be broken**
 
-- The door is **never unlocked by voice or typed text** (the server refuses it). Opening by face is **off by default**.
+- The door is **never unlocked by voice or typed text** (the server refuses it). Opening by face recognition was **removed**: the server refuses it too.
 - The pump always has a time limit (10 s default, 60 s at most). Unlock always has a re-lock time.
 - Everything runs on low voltage. Fire tests use tiny, supervised flames only. Mold work uses only harmless,
   supervisor-approved molds in the lab. The product is not a certified smoke alarm and makes no health claim.

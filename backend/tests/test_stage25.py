@@ -203,7 +203,7 @@ def test_speech_is_shorter_but_the_shown_answer_is_complete():
 
 @pytest.mark.parametrize("text", [
     "Danger: the flame sensor is detecting a flame, updated just now. Danger: the gas level is 85. Check the house now. If you see fire, leave.",
-    "I cannot unlock the door by voice or text, so I have not done anything. Use the app, the fingerprint sensor, the keypad or your face.",
+    "I cannot unlock the door by voice or text, so I have not done anything. Use the app, the fingerprint sensor or the keypad.",
     "The last recorded temperature was 24.3°C, but this reading is outdated. It was received 10 minutes ago.",
 ])
 def test_warnings_and_refusals_are_spoken_in_full(text):

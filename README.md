@@ -14,7 +14,7 @@ warm area reaches the conditions where mold grows, and has a voice assistant cal
 |---|---|
 | Intruder detection | A camera watches the door and room. AI tells a person from a pet or an object. |
 | Fire and smoke detection | The camera AI, a flame sensor and a gas sensor all watch for fire. |
-| Smart door lock | Opens with a fingerprint, a face scan or a password. |
+| Smart door lock | Opens with a fingerprint, a PIN or the app. Never by voice or face recognition. |
 | Who is home | Face recognition shows who is here, who is away, and flags strangers. |
 | Clap light switch | Clap, and the light turns on or off. |
 | Jarvis voice assistant | Talk to the house. It answers questions and does things. |
