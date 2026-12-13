@@ -140,6 +140,28 @@ def test_humidifier_raises_humidity_and_the_fan_lowers_it():
     assert last(b, "home/env/bathroom")["humidity"] < high - 15
 
 
+@pytest.mark.parametrize("seed", range(5))
+def test_the_e2e_mold_wait_covers_the_sensor_delay_and_one_reading(seed):
+    """e2e_check.py waits the server's hold plus MOLD_MARGIN for the mold warning, after the same two steps as here. The
+    hold starts at the first reading of 70 % or more and the warning can only come with a later reading, so the margin must
+    cover: the sensor reaching 70 %, one reading interval (5 s) and one poll of the check (2 s). A wait of only the hold
+    failed every time with the real 120 s hold."""
+    e2e = pytest.importorskip("e2e_check")
+    b = board(seed)
+    b.advance(30)
+    b.inject("humidity", 66)
+    b.command("home/actuator/humidifier/command", '{"action": "on"}')
+    t0, seen, first = b.clock(), len(messages(b, "home/env/bathroom")), None
+    while first is None and b.clock() - t0 < 60:
+        b.advance(0.1)
+        new = messages(b, "home/env/bathroom")[seen:]
+        seen += len(new)
+        if any(m["humidity"] >= 70 for m in new):
+            first = b.clock() - t0
+    assert first is not None
+    assert first + 5 + 2 <= e2e.MOLD_MARGIN, f"first reading of 70 % or more after {first:.1f} s"
+
+
 def test_a_dead_bme680_sends_no_environment_message():
     b = board()
     b.advance(12)

@@ -1,0 +1,15 @@
+14:17:50 experiment A: 5 trials
+14:21:05 A1: alert yes  after hold 1.021 s  interval mean 5.0424  confirmed True
+14:24:28 A2: alert yes  after hold 1.069 s  interval mean 5.0426  confirmed True
+14:27:43 A3: alert yes  after hold 1.012 s  interval mean 5.0419  confirmed True
+14:31:05 A4: alert yes  after hold 0.905 s  interval mean 5.0377  confirmed True
+14:34:26 A5: alert yes  after hold 0.894 s  interval mean 5.0373  confirmed True
+14:34:26 experiment A summary: {"trials": 5, "alerts_generated": 5, "first_reading_confirmed": 5, "no_reading_missed": 5, "all_readings_damp_and_warm": 5, "seconds_after_hold": {"min": 0.894, "max": 1.069, "mean": 0.98}, "elapsed_first_reading_to_alert_s": {"min": 120.894, "max": 121.069, "mean": 120.98}, "within_0_3_s": 0, "alert_after_trigger_reading_s_max": 0.0442, "interval_mean_s": 5.0404, "derived_expected_seconds_after_hold": {"value": 0.969, "how": "ceil(120.0/5.0404) x 5.0404 - 120.0"}}
+14:34:26 experiment B: 5 trials
+14:37:19 B1: alert yes  after hold 1.0 s  total 144.965 s  interval mean 5.0417  confirmed True
+14:40:34 B2: alert yes  after hold 0.993 s  total 144.369 s  interval mean 5.0413  confirmed True
+14:43:51 B3: alert yes  after hold 0.935 s  total 145.829 s  interval mean 5.0388  confirmed True
+14:47:08 B4: alert yes  after hold 0.928 s  total 145.206 s  interval mean 5.0385  confirmed True
+14:50:25 B5: alert yes  after hold 0.926 s  total 144.868 s  interval mean 5.0386  confirmed True
+14:50:53 experiment B summary: {"trials": 5, "alerts_generated": 5, "first_reading_confirmed": 5, "no_reading_missed": 5, "all_readings_damp_and_warm": 5, "seconds_after_hold": {"min": 0.926, "max": 1.0, "mean": 0.956}, "elapsed_first_reading_to_alert_s": {"min": 120.926, "max": 121.0, "mean": 120.956}, "within_0_3_s": 0, "alert_after_trigger_reading_s_max": 0.0029, "interval_mean_s": 5.0398, "derived_expected_seconds_after_hold": {"value": 0.955, "how": "ceil(120.0/5.0398) x 5.0398 - 120.0"}, "total_from_humidifier_command_to_alert_s": {"min": 144.369, "max": 145.829, "mean": 145.047}}
+14:50:54 written docs\measurements\mold_trials_2026-12-13_run2.json; server requests 815, refused 0

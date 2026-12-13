@@ -4,7 +4,7 @@ Needs running: the secure broker, the house server (backend), plant_sim.py and c
 server's own API) and like a tester standing in the room (it uses the simulations' control ports), then checks that what
 the server and the alerts show matches what physically happened. Nothing is faked between the board logic and the server.
 
-    python hardware/e2e_check.py [--server http://127.0.0.1:8000] [--env-file ../backend/.env]
+    python hardware/e2e_check.py [--server http://127.0.0.1:8000] [--env-file ../backend/.env] [--mold-hold 120]
 
 The API token is read from the .env file and is never printed.
 """
@@ -19,6 +19,7 @@ PLANT = "http://127.0.0.1:8770"
 DOOR = "http://127.0.0.1:8772"
 DOOR_PIN = "482916"  # the simulation's own PIN (door_sim.py --pin), not a real one
 CAM = "http://127.0.0.1:8771"
+MOLD_MARGIN = 30.0  # seconds beyond the hold: the sensor reaching 70 % (~10 s), the next reading (5 s), polling (2 s), spare
 results: list[tuple[str, bool, str]] = []
 
 
@@ -53,6 +54,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--server", default="http://127.0.0.1:8000")
     p.add_argument("--env-file", type=Path, default=Path(__file__).resolve().parents[2] / "backend" / ".env")
+    p.add_argument("--mold-hold", type=float, default=120.0, help="the mold hold time the server runs with (HOME_MOLD_HOLD_SECONDS)")
     a = p.parse_args()
     token = next((ln.split("=", 1)[1].strip() for ln in a.env_file.read_text(encoding="utf-8").splitlines() if ln.startswith("HOME_API_TOKEN=")), None)
     if not token:
@@ -92,11 +94,18 @@ def main():
     after = wait_for(lambda: (lambda v: v if v > before + 4 else None)(state()["soil"][0]["moisture_pct"]), 12)
     record("pump runs, stops by itself, and plant 1's moisture rises on the server", bool(on and off and after), f"{before} -> {after}")
 
-    # mold: humidifier on until the rule fires
+    # mold: humidifier on until the rule fires. The server's hold starts at the first reading of 70 % or more (about 10 s
+    # after this, the sensor follows the room slowly), and it can only raise the warning when a reading arrives (every 5 s).
+    # So the wait is the hold plus a margin. Only the warning counts: "back to safe levels" has the same type.
     inject("humidity", 66)
     act("humidifier", {"action": "on"})
-    mold = wait_for(lambda: any(x["type"] == "mold_risk" for x in alerts()), 120, 2)
-    record("humid and warm air raises a mold-risk alert", bool(mold), f"humidity {call(f'{PLANT}/state')['humidity']}")
+    t_mold = time.time()
+    mold = wait_for(lambda: any(x["type"] == "mold_risk" and x["severity"] == "warning" for x in alerts()), a.mold_hold + MOLD_MARGIN, 2)
+    srv = state()
+    record("humid and warm air raises a mold-risk alert", bool(mold),
+           f"after {time.time() - t_mold:.0f} s (hold {a.mold_hold:.0f} s); server: humidity {srv['env'].get('humidity')}, "
+           f"{srv['env'].get('temp_c')} C, damp and warm for {srv['mold']['building_seconds']} s, risk {srv['mold']['risk']}; "
+           f"room humidity {call(f'{PLANT}/state')['humidity']}")
     act("humidifier", {"action": "off"})
     act("fan", {"action": "on"})
     drier = wait_for(lambda: call(f"{PLANT}/state")["humidity"] < 60, 150, 2)

@@ -1,0 +1,23 @@
+﻿PASS  server receives temperature, humidity, soil and fire from the plant board
+PASS  server's temperature matches the physical room (within 0.6 C)  room 23.15, server 23.2
+PASS  server's humidity matches the physical room (within 2 %)  room 50.2, server 51.2
+PASS  plant and camera boards show online  {'plant': True, 'door': True, 'cam': True}
+PASS  app 'light on' reaches the relay and the server sees the board's confirmation
+PASS  two claps switch the light and the server follows
+PASS  pump runs, stops by itself, and plant 1's moisture rises on the server  46.0 -> 55.0
+PASS  humid and warm air raises a mold-risk alert  after 131 s (hold 120 s); server: humidity 93.4, 23.1 C, damp and warm for 120.8 s, risk True; room humidity 93.7
+PASS  the fan dries the air again
+PASS  a dry plant raises a thirsty-plant alert
+PASS  flame and smoke raise a fire alert
+PASS  with the BME680 dead, no new environment readings arrive (nothing invented)
+PASS  the camera going offline and back is shown on the server
+PASS  app 'unlock' moves the relay and lock, and the server shows the door open
+PASS  the door locks itself again after the time the app asked for
+PASS  the right keypad PIN opens the door and the access log records it  {'ts': 1797162878.9066246, 'method': 'keypad', 'user': None, 'success': True}
+PASS  an enrolled finger opens the door and the log names the user  {'ts': 1797162884.5108624, 'method': 'fingerprint', 'user': 'sara', 'success': True}
+PASS  three wrong PINs raise a failed-attempts alert and the door stays locked
+PASS  after 5 wrong tries the keypad is locked out, even for the right PIN
+PASS  the app can still unlock during a keypad lockout
+PASS  the app cannot switch the buzzer on (the server refuses), and the door buzzer stays silent
+
+21 of 21 checks passed.

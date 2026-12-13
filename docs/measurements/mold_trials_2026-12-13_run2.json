@@ -1,0 +1,5352 @@
+{
+ "started_client": 1797160670.5521665,
+ "git_commit": "831871598c22421fdfd53e17a64cd47143289790",
+ "platform": "Windows-11-10.0.26300-SP0",
+ "python": "3.12.10",
+ "hold_seconds_given": 120.0,
+ "humidity_min": 70.0,
+ "poll_seconds": 2.0,
+ "max_server_requests_per_minute": 40,
+ "marking": {
+  "measured": "server time stamps and values read from the server or the simulations, and differences of server time stamps",
+  "client": "fields ending in _client: this program's clock (same computer as the server)",
+  "derived": "fields starting with derived_"
+ },
+ "experiments": {
+  "A": {
+   "runs": [
+    {
+     "trial": 1,
+     "settled_before_start": true,
+     "start_client": 1797160740.9859352,
+     "alert_generated": true,
+     "alert": {
+      "id": 15,
+      "ts": 1797160862.937561,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 75% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 74.6,
+       "temp_c": 23.2
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797160741.9167278,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797160862.937561,
+     "reading_before_first": {
+      "server_ts": 1797160736.8642333,
+      "humidity": 48.8
+     },
+     "elapsed_first_reading_to_alert_s": 121.021,
+     "seconds_after_hold": 1.021,
+     "trigger_reading_ts": 1797160862.9322538,
+     "alert_after_trigger_reading_s": 0.0053,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.04,
+      5.041,
+      5.039,
+      5.027,
+      5.039,
+      5.048,
+      5.049,
+      5.009,
+      5.033,
+      5.037,
+      5.046,
+      5.059,
+      5.039,
+      5.045,
+      5.02,
+      5.062,
+      5.073,
+      5.051,
+      5.061,
+      5.026,
+      5.044,
+      5.048,
+      5.047,
+      5.034
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0424,
+     "interval_min_s": 5.009,
+     "interval_max_s": 5.073,
+     "humidity_min_max_during_hold": [
+      74.6,
+      75.3
+     ],
+     "temp_min_max_during_hold": [
+      23.0,
+      23.3
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 115.3,
+     "alert_humidity": 74.6,
+     "readings": [
+      {
+       "server_ts": 1797160666.3180165,
+       "humidity": 48.9,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160670.8513033,
+       "room_humidity": 50.0,
+       "room_temp": 23.32,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160736.8642333,
+       "humidity": 48.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160741.7079546,
+       "room_humidity": 74.8,
+       "room_temp": 23.2,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160741.9167278,
+       "humidity": 74.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160743.7767506,
+       "room_humidity": 75.0,
+       "room_temp": 23.19,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160746.9562995,
+       "humidity": 74.7,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 4.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160747.9587984,
+       "room_humidity": 75.0,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160751.9968343,
+       "humidity": 75.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 9.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160754.0247476,
+       "room_humidity": 74.9,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160757.0354328,
+       "humidity": 75.0,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 14.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160758.3213174,
+       "room_humidity": 74.8,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160762.0627456,
+       "humidity": 74.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 19.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160762.3694053,
+       "room_humidity": 74.9,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160767.101833,
+       "humidity": 74.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 24.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160768.4092891,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160772.1500165,
+       "humidity": 74.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 29.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160772.459945,
+       "room_humidity": 74.9,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160777.1991098,
+       "humidity": 75.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 34.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160778.6611497,
+       "room_humidity": 74.9,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160782.2077756,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 39.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160782.7123368,
+       "room_humidity": 75.0,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160787.2411885,
+       "humidity": 75.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 44.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160788.7526877,
+       "room_humidity": 74.9,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160792.278618,
+       "humidity": 74.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 50.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160792.7990396,
+       "room_humidity": 75.0,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160797.3241706,
+       "humidity": 74.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 54.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160798.9708703,
+       "room_humidity": 75.0,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160802.3831773,
+       "humidity": 75.2,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 59.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160803.013273,
+       "room_humidity": 75.0,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160807.4220834,
+       "humidity": 75.3,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 64.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160809.1617546,
+       "room_humidity": 74.9,
+       "room_temp": 23.18,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160812.4665897,
+       "humidity": 74.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 69.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160813.183456,
+       "room_humidity": 75.0,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160817.4864883,
+       "humidity": 75.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 74.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160819.4112527,
+       "room_humidity": 74.9,
+       "room_temp": 23.19,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160822.5485282,
+       "humidity": 75.0,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 80.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160823.4333353,
+       "room_humidity": 75.0,
+       "room_temp": 23.22,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160827.6213946,
+       "humidity": 75.1,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 85.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160829.4856446,
+       "room_humidity": 75.0,
+       "room_temp": 23.25,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160832.6720304,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 90.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160833.5820832,
+       "room_humidity": 75.0,
+       "room_temp": 23.26,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160837.7333553,
+       "humidity": 75.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 95.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160839.595457,
+       "room_humidity": 75.0,
+       "room_temp": 23.29,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160842.759329,
+       "humidity": 75.1,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 100.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160843.610971,
+       "room_humidity": 75.0,
+       "room_temp": 23.3,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160847.8036802,
+       "humidity": 75.0,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 105.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160849.6418347,
+       "room_humidity": 75.0,
+       "room_temp": 23.23,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160852.8512163,
+       "humidity": 75.0,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 110.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160853.6607764,
+       "room_humidity": 74.9,
+       "room_temp": 23.21,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160857.8982399,
+       "humidity": 75.3,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 115.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160859.6782541,
+       "room_humidity": 75.0,
+       "room_temp": 23.22,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160862.9322538,
+       "humidity": 74.6,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 120.4,
+       "risk_at_poll": true,
+       "polled_at_client": 1797160863.6879067,
+       "room_humidity": 75.0,
+       "room_temp": 23.23,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_start_to_alert_s": 121.952
+    },
+    {
+     "trial": 2,
+     "settled_before_start": true,
+     "start_client": 1797160939.793931,
+     "alert_generated": true,
+     "alert": {
+      "id": 17,
+      "ts": 1797161064.7182276,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 75% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 74.9,
+       "temp_c": 23.2
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797160943.6495855,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797161064.7182276,
+     "reading_before_first": {
+      "server_ts": 1797160938.6037295,
+      "humidity": 49.3
+     },
+     "elapsed_first_reading_to_alert_s": 121.069,
+     "seconds_after_hold": 1.069,
+     "trigger_reading_ts": 1797161064.6740515,
+     "alert_after_trigger_reading_s": 0.0442,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.033,
+      5.05,
+      5.051,
+      5.05,
+      5.042,
+      5.044,
+      5.049,
+      5.046,
+      5.045,
+      5.039,
+      5.048,
+      5.038,
+      5.048,
+      5.048,
+      5.036,
+      5.046,
+      5.027,
+      5.023,
+      5.042,
+      5.033,
+      5.036,
+      5.051,
+      5.044,
+      5.054
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0426,
+     "interval_min_s": 5.023,
+     "interval_max_s": 5.054,
+     "humidity_min_max_during_hold": [
+      74.5,
+      75.3
+     ],
+     "temp_min_max_during_hold": [
+      23.0,
+      23.3
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 116.0,
+     "alert_humidity": 74.9,
+     "readings": [
+      {
+       "server_ts": 1797160862.9322538,
+       "humidity": 74.6,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 120.4,
+       "risk_at_poll": true,
+       "polled_at_client": 1797160865.7397273,
+       "room_humidity": 50.0,
+       "room_temp": 23.21,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160867.9661372,
+       "humidity": 49.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160869.7734342,
+       "room_humidity": 50.1,
+       "room_temp": 23.18,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160938.6037295,
+       "humidity": 49.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160939.9441226,
+       "room_humidity": 75.0,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160943.6495855,
+       "humidity": 75.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160943.9627926,
+       "room_humidity": 75.0,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160948.6822379,
+       "humidity": 74.6,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 5.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160950.0436304,
+       "room_humidity": 75.0,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160953.732075,
+       "humidity": 74.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160954.06999,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160958.7831407,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 15.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160960.187993,
+       "room_humidity": 75.0,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160963.8334024,
+       "humidity": 74.5,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 20.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160964.2090232,
+       "room_humidity": 75.0,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160968.875541,
+       "humidity": 74.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160970.2520494,
+       "room_humidity": 75.0,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160973.9190614,
+       "humidity": 75.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 30.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160974.286033,
+       "room_humidity": 75.0,
+       "room_temp": 23.19,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160978.9684043,
+       "humidity": 75.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 35.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160980.3635688,
+       "room_humidity": 75.0,
+       "room_temp": 23.21,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160984.014281,
+       "humidity": 75.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 40.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160984.3836565,
+       "room_humidity": 75.0,
+       "room_temp": 23.22,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160989.0588968,
+       "humidity": 75.0,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 45.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160990.455726,
+       "room_humidity": 75.0,
+       "room_temp": 23.23,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160994.0983853,
+       "humidity": 74.5,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797160994.4804738,
+       "room_humidity": 75.0,
+       "room_temp": 23.25,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797160999.146773,
+       "humidity": 74.6,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 55.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161000.6143022,
+       "room_humidity": 75.0,
+       "room_temp": 23.22,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161004.1846585,
+       "humidity": 75.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161004.6773195,
+       "room_humidity": 75.0,
+       "room_temp": 23.23,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161009.2328904,
+       "humidity": 75.0,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 65.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161010.7418375,
+       "room_humidity": 75.0,
+       "room_temp": 23.2,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161014.2811399,
+       "humidity": 74.6,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 70.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161014.7598703,
+       "room_humidity": 75.0,
+       "room_temp": 23.21,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161019.3176112,
+       "humidity": 74.5,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 75.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161020.8405755,
+       "room_humidity": 75.0,
+       "room_temp": 23.19,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161024.3639631,
+       "humidity": 74.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 80.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161024.896336,
+       "room_humidity": 74.9,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161029.3906293,
+       "humidity": 75.0,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161030.9407244,
+       "room_humidity": 75.0,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161034.414016,
+       "humidity": 75.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 90.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161034.9537551,
+       "room_humidity": 75.0,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161039.4558098,
+       "humidity": 74.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 95.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161041.3669505,
+       "room_humidity": 74.9,
+       "room_temp": 23.19,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161044.4892728,
+       "humidity": 74.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 102.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161045.9667196,
+       "room_humidity": 74.8,
+       "room_temp": 23.18,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161049.5248423,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 105.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161050.000932,
+       "room_humidity": 75.0,
+       "room_temp": 23.2,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161054.5760503,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 110.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161056.0286646,
+       "room_humidity": 75.0,
+       "room_temp": 23.18,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161059.6195607,
+       "humidity": 74.7,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 116.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161060.0517347,
+       "room_humidity": 75.0,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161064.6740515,
+       "humidity": 74.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 121.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161066.1387544,
+       "room_humidity": 75.0,
+       "room_temp": 23.24,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_start_to_alert_s": 124.924
+    },
+    {
+     "trial": 3,
+     "settled_before_start": true,
+     "start_client": 1797161140.2226453,
+     "alert_generated": true,
+     "alert": {
+      "id": 19,
+      "ts": 1797161261.3475647,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 75% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 74.9,
+       "temp_c": 23.1
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797161140.3356428,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797161261.3475647,
+     "reading_before_first": {
+      "server_ts": 1797161135.285348,
+      "humidity": 49.4
+     },
+     "elapsed_first_reading_to_alert_s": 121.012,
+     "seconds_after_hold": 1.012,
+     "trigger_reading_ts": 1797161261.3461254,
+     "alert_after_trigger_reading_s": 0.0014,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.031,
+      5.052,
+      5.033,
+      5.043,
+      5.03,
+      5.083,
+      5.021,
+      5.022,
+      5.045,
+      5.051,
+      5.03,
+      5.048,
+      5.041,
+      5.047,
+      5.068,
+      5.013,
+      5.042,
+      5.042,
+      5.044,
+      5.053,
+      5.043,
+      5.047,
+      5.055,
+      5.021
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0419,
+     "interval_min_s": 5.013,
+     "interval_max_s": 5.083,
+     "humidity_min_max_during_hold": [
+      74.5,
+      75.4
+     ],
+     "temp_min_max_during_hold": [
+      23.0,
+      23.2
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 116.2,
+     "alert_humidity": 74.9,
+     "readings": [
+      {
+       "server_ts": 1797161064.6740515,
+       "humidity": 74.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 121.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161068.2093282,
+       "room_humidity": 50.0,
+       "room_temp": 23.23,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161069.7014303,
+       "humidity": 49.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161070.2206383,
+       "room_humidity": 50.1,
+       "room_temp": 23.24,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161135.285348,
+       "humidity": 49.4,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161140.2733302,
+       "room_humidity": 75.0,
+       "room_temp": 23.14,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161140.3356428,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161142.3033917,
+       "room_humidity": 75.0,
+       "room_temp": 23.14,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161145.367096,
+       "humidity": 75.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 5.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161146.347049,
+       "room_humidity": 75.0,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161150.419413,
+       "humidity": 75.2,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161152.382147,
+       "room_humidity": 75.0,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161155.4526281,
+       "humidity": 74.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 15.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161156.39267,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161160.4958434,
+       "humidity": 75.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 20.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161162.4641922,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161165.5261753,
+       "humidity": 74.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161166.4999168,
+       "room_humidity": 75.0,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161170.6096718,
+       "humidity": 74.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 30.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161172.6475694,
+       "room_humidity": 74.9,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161175.6310732,
+       "humidity": 75.2,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 35.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161176.7235808,
+       "room_humidity": 75.0,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161180.653409,
+       "humidity": 74.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161180.7639165,
+       "room_humidity": 75.0,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161185.698712,
+       "humidity": 75.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 45.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161186.908928,
+       "room_humidity": 75.0,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161190.7496567,
+       "humidity": 74.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161190.9778135,
+       "room_humidity": 75.0,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161195.7799845,
+       "humidity": 75.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 55.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161197.013652,
+       "room_humidity": 75.0,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161200.828299,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161201.050098,
+       "room_humidity": 75.0,
+       "room_temp": 23.21,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161205.8696947,
+       "humidity": 75.0,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161207.1127906,
+       "room_humidity": 75.0,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161210.9171748,
+       "humidity": 74.5,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 70.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161211.144973,
+       "room_humidity": 75.0,
+       "room_temp": 23.22,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161215.9855807,
+       "humidity": 74.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 75.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161217.1989741,
+       "room_humidity": 75.0,
+       "room_temp": 23.2,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161220.998614,
+       "humidity": 74.7,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 80.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161221.227386,
+       "room_humidity": 75.0,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161226.0407114,
+       "humidity": 75.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161227.2693045,
+       "room_humidity": 75.0,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161231.0831254,
+       "humidity": 74.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 90.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161231.3329947,
+       "room_humidity": 75.0,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161236.1270044,
+       "humidity": 74.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 95.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161237.415231,
+       "room_humidity": 75.0,
+       "room_temp": 23.04,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161241.179726,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 100.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161241.450141,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161246.2230906,
+       "humidity": 75.0,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 105.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161247.5048947,
+       "room_humidity": 75.0,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161251.2704039,
+       "humidity": 74.6,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 110.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161251.5741098,
+       "room_humidity": 74.9,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161256.3255827,
+       "humidity": 75.2,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 116.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161257.5993478,
+       "room_humidity": 75.0,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161261.3461254,
+       "humidity": 74.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 121.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161261.6151721,
+       "room_humidity": 75.0,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_start_to_alert_s": 121.125
+    },
+    {
+     "trial": 4,
+     "settled_before_start": true,
+     "start_client": 1797161337.7526212,
+     "alert_generated": true,
+     "alert": {
+      "id": 21,
+      "ts": 1797161462.9240294,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 75% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 75.2,
+       "temp_c": 23.2
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797161342.018994,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797161462.9240294,
+     "reading_before_first": {
+      "server_ts": 1797161336.9806912,
+      "humidity": 49.4
+     },
+     "elapsed_first_reading_to_alert_s": 120.905,
+     "seconds_after_hold": 0.905,
+     "trigger_reading_ts": 1797161462.9230604,
+     "alert_after_trigger_reading_s": 0.001,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.024,
+      5.04,
+      5.044,
+      5.038,
+      5.04,
+      5.041,
+      5.026,
+      5.024,
+      5.037,
+      5.042,
+      5.039,
+      5.052,
+      5.043,
+      5.035,
+      5.044,
+      5.045,
+      5.045,
+      5.022,
+      5.04,
+      5.041,
+      5.046,
+      5.028,
+      5.044,
+      5.024
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0377,
+     "interval_min_s": 5.022,
+     "interval_max_s": 5.052,
+     "humidity_min_max_during_hold": [
+      74.5,
+      75.4
+     ],
+     "temp_min_max_during_hold": [
+      23.0,
+      23.2
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 115.9,
+     "alert_humidity": 75.2,
+     "readings": [
+      {
+       "server_ts": 1797161261.3461254,
+       "humidity": 74.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 121.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161263.6855888,
+       "room_humidity": 50.0,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161266.3977802,
+       "humidity": 49.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161267.6943076,
+       "room_humidity": 49.9,
+       "room_temp": 23.14,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161336.9806912,
+       "humidity": 49.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161337.8956742,
+       "room_humidity": 75.0,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161342.018994,
+       "humidity": 74.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161343.9567292,
+       "room_humidity": 75.0,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161347.0426888,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 5.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161348.0020614,
+       "room_humidity": 75.0,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161352.0821898,
+       "humidity": 75.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161354.0509183,
+       "room_humidity": 75.0,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161357.1264489,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 15.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161358.0817685,
+       "room_humidity": 75.0,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161362.1646364,
+       "humidity": 74.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 20.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161364.1500106,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161367.2051072,
+       "humidity": 75.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161368.2161045,
+       "room_humidity": 74.9,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161372.2460933,
+       "humidity": 74.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 30.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161374.2531261,
+       "room_humidity": 75.0,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161377.2716358,
+       "humidity": 74.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 35.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161378.2678063,
+       "room_humidity": 75.0,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161382.2957678,
+       "humidity": 74.5,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161384.3167746,
+       "room_humidity": 75.0,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161387.3331978,
+       "humidity": 74.6,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 45.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161388.344654,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161392.375638,
+       "humidity": 75.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161394.4022226,
+       "room_humidity": 74.9,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161397.4148395,
+       "humidity": 74.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 55.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161398.4149663,
+       "room_humidity": 75.0,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161402.4669046,
+       "humidity": 75.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161404.490357,
+       "room_humidity": 74.9,
+       "room_temp": 23.05,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161407.5095706,
+       "humidity": 74.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161408.5039792,
+       "room_humidity": 75.0,
+       "room_temp": 23.04,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161412.544605,
+       "humidity": 75.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 70.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161412.6650844,
+       "room_humidity": 75.0,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161417.5883803,
+       "humidity": 74.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 75.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161418.7931268,
+       "room_humidity": 75.0,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161422.6333475,
+       "humidity": 75.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 80.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161422.8389683,
+       "room_humidity": 74.9,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161427.6783576,
+       "humidity": 74.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161428.8936613,
+       "room_humidity": 75.0,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161432.7001834,
+       "humidity": 75.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 90.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161432.91923,
+       "room_humidity": 75.0,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161437.7400703,
+       "humidity": 75.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 95.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161438.9507813,
+       "room_humidity": 74.9,
+       "room_temp": 23.05,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161442.780693,
+       "humidity": 75.0,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 100.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161443.0130558,
+       "room_humidity": 75.0,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161447.8268323,
+       "humidity": 75.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 105.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161449.031582,
+       "room_humidity": 75.0,
+       "room_temp": 23.14,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161452.8548753,
+       "humidity": 74.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 110.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161453.0516787,
+       "room_humidity": 75.0,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161457.8992789,
+       "humidity": 74.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 115.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161459.102542,
+       "room_humidity": 75.0,
+       "room_temp": 23.18,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161462.9230604,
+       "humidity": 75.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161463.1194174,
+       "room_humidity": 75.0,
+       "room_temp": 23.19,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_start_to_alert_s": 125.171
+    },
+    {
+     "trial": 5,
+     "settled_before_start": true,
+     "start_client": 1797161539.2071047,
+     "alert_generated": true,
+     "alert": {
+      "id": 23,
+      "ts": 1797161664.447101,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 75% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 75.2,
+       "temp_c": 23.4
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797161543.5535223,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797161664.447101,
+     "reading_before_first": {
+      "server_ts": 1797161538.493091,
+      "humidity": 49.8
+     },
+     "elapsed_first_reading_to_alert_s": 120.894,
+     "seconds_after_hold": 0.894,
+     "trigger_reading_ts": 1797161664.447101,
+     "alert_after_trigger_reading_s": 0.0,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.111,
+      4.987,
+      5.044,
+      5.041,
+      5.043,
+      5.048,
+      5.028,
+      5.027,
+      5.041,
+      5.039,
+      5.046,
+      5.042,
+      5.027,
+      5.061,
+      5.049,
+      5.032,
+      5.037,
+      5.028,
+      5.036,
+      5.025,
+      5.042,
+      5.003,
+      5.021,
+      5.037
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0373,
+     "interval_min_s": 4.987,
+     "interval_max_s": 5.111,
+     "humidity_min_max_during_hold": [
+      74.4,
+      75.4
+     ],
+     "temp_min_max_during_hold": [
+      23.2,
+      23.5
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 115.9,
+     "alert_humidity": 75.2,
+     "readings": [
+      {
+       "server_ts": 1797161462.9230604,
+       "humidity": 75.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161465.1978636,
+       "room_humidity": 50.0,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161467.9591973,
+       "humidity": 50.2,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161469.206069,
+       "room_humidity": 50.0,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161538.493091,
+       "humidity": 49.8,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161539.2429788,
+       "room_humidity": 75.0,
+       "room_temp": 23.27,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161543.5535223,
+       "humidity": 74.4,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161545.3493364,
+       "room_humidity": 75.0,
+       "room_temp": 23.29,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161548.6645172,
+       "humidity": 74.8,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 5.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161549.4423969,
+       "room_humidity": 75.0,
+       "room_temp": 23.34,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161553.6519172,
+       "humidity": 75.1,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161555.5926104,
+       "room_humidity": 74.9,
+       "room_temp": 23.32,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161558.695953,
+       "humidity": 74.7,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 15.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161559.6201847,
+       "room_humidity": 75.0,
+       "room_temp": 23.31,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161563.7370763,
+       "humidity": 75.0,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 20.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161565.6848774,
+       "room_humidity": 75.0,
+       "room_temp": 23.36,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161568.7799141,
+       "humidity": 75.0,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161569.7245831,
+       "room_humidity": 75.0,
+       "room_temp": 23.33,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161573.828058,
+       "humidity": 74.8,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 30.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161575.773671,
+       "room_humidity": 75.0,
+       "room_temp": 23.37,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161578.856131,
+       "humidity": 75.2,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 35.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161579.787381,
+       "room_humidity": 75.0,
+       "room_temp": 23.41,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161583.8836133,
+       "humidity": 74.6,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161585.8018706,
+       "room_humidity": 75.0,
+       "room_temp": 23.43,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161588.9244728,
+       "humidity": 75.0,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 45.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161589.8104768,
+       "room_humidity": 75.0,
+       "room_temp": 23.4,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161593.9634972,
+       "humidity": 75.0,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161595.8452656,
+       "room_humidity": 75.0,
+       "room_temp": 23.42,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161599.0092824,
+       "humidity": 75.1,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 55.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161599.8716276,
+       "room_humidity": 75.0,
+       "room_temp": 23.37,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161604.0509021,
+       "humidity": 75.4,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161605.9531765,
+       "room_humidity": 75.0,
+       "room_temp": 23.38,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161609.0776343,
+       "humidity": 74.8,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161610.0051653,
+       "room_humidity": 75.0,
+       "room_temp": 23.36,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161614.1383727,
+       "humidity": 75.0,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 70.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161616.0652618,
+       "room_humidity": 75.0,
+       "room_temp": 23.37,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161619.1869752,
+       "humidity": 75.1,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 75.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161620.0759125,
+       "room_humidity": 75.0,
+       "room_temp": 23.4,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161624.2193482,
+       "humidity": 74.5,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 80.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161626.1336184,
+       "room_humidity": 74.9,
+       "room_temp": 23.49,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161629.2560284,
+       "humidity": 75.2,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161630.1858103,
+       "room_humidity": 75.0,
+       "room_temp": 23.52,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161634.2838137,
+       "humidity": 74.9,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 90.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161636.286498,
+       "room_humidity": 75.0,
+       "room_temp": 23.43,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161639.319427,
+       "humidity": 74.9,
+       "temp_c": 23.5,
+       "building_seconds_at_poll": 95.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161640.333891,
+       "room_humidity": 75.0,
+       "room_temp": 23.45,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161644.3444781,
+       "humidity": 74.7,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 100.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161644.4113102,
+       "room_humidity": 75.0,
+       "room_temp": 23.43,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161649.3862052,
+       "humidity": 75.2,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 105.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161650.5756512,
+       "room_humidity": 75.0,
+       "room_temp": 23.45,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161654.3887799,
+       "humidity": 74.8,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 110.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161654.6318552,
+       "room_humidity": 75.0,
+       "room_temp": 23.42,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161659.4101317,
+       "humidity": 75.0,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 115.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161660.6764376,
+       "room_humidity": 75.0,
+       "room_temp": 23.37,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161664.447101,
+       "humidity": 75.2,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161664.7096398,
+       "room_humidity": 75.0,
+       "room_temp": 23.36,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_start_to_alert_s": 125.24
+    }
+   ],
+   "summary": {
+    "trials": 5,
+    "alerts_generated": 5,
+    "first_reading_confirmed": 5,
+    "no_reading_missed": 5,
+    "all_readings_damp_and_warm": 5,
+    "seconds_after_hold": {
+     "min": 0.894,
+     "max": 1.069,
+     "mean": 0.98
+    },
+    "elapsed_first_reading_to_alert_s": {
+     "min": 120.894,
+     "max": 121.069,
+     "mean": 120.98
+    },
+    "within_0_3_s": 0,
+    "alert_after_trigger_reading_s_max": 0.0442,
+    "interval_mean_s": 5.0404,
+    "derived_expected_seconds_after_hold": {
+     "value": 0.969,
+     "how": "ceil(120.0/5.0404) x 5.0404 - 120.0"
+    }
+   }
+  },
+  "B": {
+   "runs": [
+    {
+     "trial": 1,
+     "dried_before_start": true,
+     "room_at_start": {
+      "humidity": 48.8,
+      "temp": 23.3,
+      "relays": {
+       "light": 0,
+       "growlight": 0,
+       "pump": 0,
+       "fan": 0,
+       "humidifier": 0
+      }
+     },
+     "humidifier_command_client": 1797161690.8441777,
+     "humidifier_relay_on_seen_client": 1797161692.8719225,
+     "alert_generated": true,
+     "alert": {
+      "id": 25,
+      "ts": 1797161835.809517,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 94% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 94.0,
+       "temp_c": 22.9
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797161714.809124,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797161835.809517,
+     "reading_before_first": {
+      "server_ts": 1797161709.7763896,
+      "humidity": 67.4
+     },
+     "elapsed_first_reading_to_alert_s": 121.0,
+     "seconds_after_hold": 1.0,
+     "trigger_reading_ts": 1797161835.809517,
+     "alert_after_trigger_reading_s": 0.0,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.065,
+      5.043,
+      5.039,
+      5.037,
+      5.032,
+      5.056,
+      5.05,
+      5.049,
+      5.035,
+      5.036,
+      5.037,
+      5.041,
+      5.025,
+      5.042,
+      5.038,
+      5.045,
+      5.046,
+      5.043,
+      5.05,
+      5.042,
+      5.041,
+      5.038,
+      5.039,
+      5.031
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0417,
+     "interval_min_s": 5.025,
+     "interval_max_s": 5.065,
+     "humidity_min_max_during_hold": [
+      73.1,
+      94.1
+     ],
+     "temp_min_max_during_hold": [
+      22.8,
+      23.2
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 116.0,
+     "alert_humidity": 94.0,
+     "readings": [
+      {
+       "server_ts": 1797161664.447101,
+       "humidity": 75.2,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161666.7840462,
+       "room_humidity": 50.0,
+       "room_temp": 23.37,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161669.4868357,
+       "humidity": 49.6,
+       "temp_c": 23.4,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161670.8040664,
+       "room_humidity": 48.8,
+       "room_temp": 23.35,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161689.6318297,
+       "humidity": 49.0,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161690.8300633,
+       "room_humidity": 48.8,
+       "room_temp": 23.3,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161694.6708522,
+       "humidity": 50.5,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161694.8970134,
+       "room_humidity": 56.9,
+       "room_temp": 23.22,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161699.7105904,
+       "humidity": 55.8,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161700.9102118,
+       "room_humidity": 66.5,
+       "room_temp": 23.2,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161704.7431324,
+       "humidity": 62.0,
+       "temp_c": 23.3,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161704.9420016,
+       "room_humidity": 71.5,
+       "room_temp": 23.2,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161709.7763896,
+       "humidity": 67.4,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161710.9488826,
+       "room_humidity": 77.4,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161714.809124,
+       "humidity": 73.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161715.0006406,
+       "room_humidity": 80.7,
+       "room_temp": 23.16,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161719.8741179,
+       "humidity": 77.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 5.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161721.0098324,
+       "room_humidity": 84.4,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161724.9175904,
+       "humidity": 81.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161725.0646853,
+       "room_humidity": 86.1,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161729.9570813,
+       "humidity": 83.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 15.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161731.1305747,
+       "room_humidity": 88.1,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161734.9940906,
+       "humidity": 85.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 20.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161735.15054,
+       "room_humidity": 89.5,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161740.0262394,
+       "humidity": 87.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161741.1649492,
+       "room_humidity": 90.6,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161745.0819,
+       "humidity": 89.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 30.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161745.1753798,
+       "room_humidity": 91.3,
+       "room_temp": 23.03,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161750.131616,
+       "humidity": 90.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 35.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161751.2040548,
+       "room_humidity": 91.8,
+       "room_temp": 22.96,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161755.1805317,
+       "humidity": 91.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 40.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161755.2313087,
+       "room_humidity": 92.3,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161760.215288,
+       "humidity": 91.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 45.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161761.2856054,
+       "room_humidity": 92.7,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161765.2515075,
+       "humidity": 92.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161765.3355057,
+       "room_humidity": 92.8,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161770.2881896,
+       "humidity": 92.7,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 55.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161771.3706105,
+       "room_humidity": 93.3,
+       "room_temp": 22.93,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161775.3294144,
+       "humidity": 92.7,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161775.3795693,
+       "room_humidity": 93.5,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161780.3542433,
+       "humidity": 93.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161781.4122593,
+       "room_humidity": 93.5,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161785.3964558,
+       "humidity": 93.1,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 70.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161785.4326127,
+       "room_humidity": 93.7,
+       "room_temp": 22.93,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161790.434203,
+       "humidity": 93.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 75.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161791.4433448,
+       "room_humidity": 93.8,
+       "room_temp": 22.86,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161795.4790275,
+       "humidity": 94.1,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 80.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161797.4686587,
+       "room_humidity": 94.0,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161800.5248363,
+       "humidity": 93.8,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161801.4905736,
+       "room_humidity": 93.8,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161805.5676641,
+       "humidity": 94.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 90.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161807.5563576,
+       "room_humidity": 93.6,
+       "room_temp": 22.93,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161810.6180403,
+       "humidity": 93.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 95.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161811.585689,
+       "room_humidity": 93.8,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161815.6601927,
+       "humidity": 93.5,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 100.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161817.6316679,
+       "room_humidity": 93.6,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161820.7014575,
+       "humidity": 93.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 105.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161821.6389499,
+       "room_humidity": 93.7,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161825.739482,
+       "humidity": 93.6,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 110.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161827.710728,
+       "room_humidity": 93.9,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161830.7782161,
+       "humidity": 93.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 116.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161831.7295873,
+       "room_humidity": 93.8,
+       "room_temp": 22.89,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161835.809517,
+       "humidity": 94.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 121.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161837.778937,
+       "room_humidity": 93.7,
+       "room_temp": 22.83,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_humidifier_command_to_alert_s": 144.965,
+     "humidifier_command_to_first_qualifying_reading_s": 23.965
+    },
+    {
+     "trial": 2,
+     "dried_before_start": true,
+     "room_at_start": {
+      "humidity": 49.9,
+      "temp": 23.08,
+      "relays": {
+       "light": 0,
+       "growlight": 0,
+       "pump": 0,
+       "fan": 0,
+       "humidifier": 0
+      }
+     },
+     "humidifier_command_client": 1797161888.052882,
+     "humidifier_relay_on_seen_client": 1797161890.1005995,
+     "alert_generated": true,
+     "alert": {
+      "id": 27,
+      "ts": 1797162032.4215946,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 94% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 93.7,
+       "temp_c": 22.8
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797161911.4281733,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797162032.4215946,
+     "reading_before_first": {
+      "server_ts": 1797161906.360644,
+      "humidity": 68.1
+     },
+     "elapsed_first_reading_to_alert_s": 120.993,
+     "seconds_after_hold": 0.993,
+     "trigger_reading_ts": 1797162032.4215946,
+     "alert_after_trigger_reading_s": 0.0,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.014,
+      5.044,
+      5.047,
+      5.048,
+      5.031,
+      5.056,
+      5.036,
+      5.039,
+      5.04,
+      5.026,
+      5.044,
+      5.04,
+      5.056,
+      5.02,
+      5.064,
+      5.053,
+      5.031,
+      5.043,
+      5.076,
+      5.062,
+      4.998,
+      5.048,
+      5.051,
+      5.025
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0413,
+     "interval_min_s": 4.998,
+     "interval_max_s": 5.076,
+     "humidity_min_max_during_hold": [
+      73.1,
+      93.8
+     ],
+     "temp_min_max_during_hold": [
+      22.7,
+      23.2
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 116.0,
+     "alert_humidity": 93.7,
+     "readings": [
+      {
+       "server_ts": 1797161835.809517,
+       "humidity": 94.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 121.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161839.8495307,
+       "room_humidity": 93.6,
+       "room_temp": 22.84,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161840.8486884,
+       "humidity": 93.3,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 126.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161841.8532724,
+       "room_humidity": 86.6,
+       "room_temp": 22.86,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161845.8845823,
+       "humidity": 87.9,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 131.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161847.912352,
+       "room_humidity": 70.3,
+       "room_temp": 22.86,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161850.924105,
+       "humidity": 78.7,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 136.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161851.9196362,
+       "room_humidity": 63.6,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161855.9492836,
+       "humidity": 70.3,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 141.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797161857.9785655,
+       "room_humidity": 56.5,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161860.9881494,
+       "humidity": 63.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161861.9857874,
+       "room_humidity": 53.6,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161866.0115457,
+       "humidity": 58.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161868.0132406,
+       "room_humidity": 50.5,
+       "room_temp": 22.97,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797161886.1962645,
+       "humidity": 50.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161888.0383282,
+       "room_humidity": 49.9,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161891.2416284,
+       "humidity": 51.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161892.1342306,
+       "room_humidity": 57.9,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161896.2716165,
+       "humidity": 56.0,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161898.1594937,
+       "room_humidity": 67.7,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161901.3145614,
+       "humidity": 62.0,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161902.1709716,
+       "room_humidity": 72.4,
+       "room_temp": 23.11,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161906.360644,
+       "humidity": 68.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161908.2032154,
+       "room_humidity": 78.4,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161911.4281733,
+       "humidity": 73.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161912.212849,
+       "room_humidity": 81.0,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161916.4422789,
+       "humidity": 77.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 5.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161918.2323115,
+       "room_humidity": 84.2,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161921.486529,
+       "humidity": 80.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161922.2445111,
+       "room_humidity": 86.1,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161926.533341,
+       "humidity": 83.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 15.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161928.2809277,
+       "room_humidity": 88.0,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161931.5812912,
+       "humidity": 85.5,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 20.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161932.3089485,
+       "room_humidity": 89.0,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161936.6121309,
+       "humidity": 87.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161938.416519,
+       "room_humidity": 90.3,
+       "room_temp": 23.04,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161941.6684065,
+       "humidity": 89.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 30.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161942.4405634,
+       "room_humidity": 90.9,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161946.704344,
+       "humidity": 89.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 35.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161948.4544466,
+       "room_humidity": 91.8,
+       "room_temp": 23.04,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161951.7431757,
+       "humidity": 91.1,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161952.46314,
+       "room_humidity": 92.2,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161956.7834733,
+       "humidity": 91.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 45.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161958.4897635,
+       "room_humidity": 92.6,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161961.8089921,
+       "humidity": 92.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161962.515716,
+       "room_humidity": 92.7,
+       "room_temp": 23.0,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161966.8525932,
+       "humidity": 92.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 55.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161968.5328395,
+       "room_humidity": 93.2,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161971.8929992,
+       "humidity": 92.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161972.5463152,
+       "room_humidity": 93.4,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161976.948831,
+       "humidity": 93.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161978.556863,
+       "room_humidity": 93.5,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161981.9688945,
+       "humidity": 93.6,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 70.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161982.5858705,
+       "room_humidity": 93.5,
+       "room_temp": 22.97,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161987.0331526,
+       "humidity": 93.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 75.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161988.5981805,
+       "room_humidity": 93.5,
+       "room_temp": 22.96,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161992.085984,
+       "humidity": 93.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 80.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161992.6139047,
+       "room_humidity": 93.5,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797161997.1172912,
+       "humidity": 93.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797161998.6323893,
+       "room_humidity": 93.6,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162002.1604252,
+       "humidity": 93.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 90.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162002.6531136,
+       "room_humidity": 93.5,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162007.2367146,
+       "humidity": 93.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 95.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162008.6705549,
+       "room_humidity": 93.7,
+       "room_temp": 22.8,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162012.299208,
+       "humidity": 93.4,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 100.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162012.6899843,
+       "room_humidity": 93.6,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162017.2975972,
+       "humidity": 93.3,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 105.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162018.709467,
+       "room_humidity": 93.6,
+       "room_temp": 22.89,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162022.3455853,
+       "humidity": 93.2,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 110.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162022.719298,
+       "room_humidity": 93.6,
+       "room_temp": 22.87,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162027.3965971,
+       "humidity": 93.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 116.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162028.7355316,
+       "room_humidity": 94.0,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162032.4215946,
+       "humidity": 93.7,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 121.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162032.7580066,
+       "room_humidity": 93.9,
+       "room_temp": 22.87,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_humidifier_command_to_alert_s": 144.369,
+     "humidifier_command_to_first_qualifying_reading_s": 23.375
+    },
+    {
+     "trial": 3,
+     "dried_before_start": true,
+     "room_at_start": {
+      "humidity": 49.6,
+      "temp": 23.1,
+      "relays": {
+       "light": 0,
+       "growlight": 0,
+       "pump": 0,
+       "fan": 0,
+       "humidifier": 0
+      }
+     },
+     "humidifier_command_client": 1797162082.999258,
+     "humidifier_relay_on_seen_client": 1797162085.0096529,
+     "alert_generated": true,
+     "alert": {
+      "id": 29,
+      "ts": 1797162228.827782,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 94% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 94.2,
+       "temp_c": 23.0
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797162107.8928757,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797162228.827782,
+     "reading_before_first": {
+      "server_ts": 1797162102.8749743,
+      "humidity": 69.3
+     },
+     "elapsed_first_reading_to_alert_s": 120.935,
+     "seconds_after_hold": 0.935,
+     "trigger_reading_ts": 1797162228.8267827,
+     "alert_after_trigger_reading_s": 0.001,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.037,
+      5.029,
+      5.042,
+      5.045,
+      5.04,
+      5.036,
+      5.029,
+      5.039,
+      5.04,
+      5.038,
+      5.04,
+      5.034,
+      5.054,
+      5.04,
+      5.036,
+      5.041,
+      5.039,
+      5.036,
+      5.052,
+      5.043,
+      5.04,
+      5.038,
+      5.041,
+      5.023
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0388,
+     "interval_min_s": 5.023,
+     "interval_max_s": 5.054,
+     "humidity_min_max_during_hold": [
+      73.8,
+      94.3
+     ],
+     "temp_min_max_during_hold": [
+      23.0,
+      23.2
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 115.9,
+     "alert_humidity": 94.2,
+     "readings": [
+      {
+       "server_ts": 1797162032.4215946,
+       "humidity": 93.7,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 121.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162034.815699,
+       "room_humidity": 94.0,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162037.459452,
+       "humidity": 92.1,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 126.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162038.8198667,
+       "room_humidity": 80.5,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162042.494592,
+       "humidity": 85.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 131.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162042.879578,
+       "room_humidity": 70.7,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162047.5210166,
+       "humidity": 76.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 136.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162048.9289823,
+       "room_humidity": 61.0,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162052.557242,
+       "humidity": 68.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162052.9369974,
+       "room_humidity": 56.8,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162057.5932953,
+       "humidity": 61.9,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162058.9475415,
+       "room_humidity": 52.4,
+       "room_temp": 23.01,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162062.627429,
+       "humidity": 57.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162062.9747193,
+       "room_humidity": 50.6,
+       "room_temp": 23.05,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162082.7455697,
+       "humidity": 50.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162082.9864354,
+       "room_humidity": 49.6,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162087.7788913,
+       "humidity": 52.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162089.0536525,
+       "room_humidity": 61.5,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162092.8142498,
+       "humidity": 57.9,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162093.1168427,
+       "room_humidity": 67.3,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162097.8507679,
+       "humidity": 63.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162099.1529675,
+       "room_humidity": 74.2,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162102.8749743,
+       "humidity": 69.3,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162103.1855495,
+       "room_humidity": 77.7,
+       "room_temp": 23.21,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162107.8928757,
+       "humidity": 73.8,
+       "temp_c": 23.2,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162109.191556,
+       "room_humidity": 81.8,
+       "room_temp": 23.17,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162112.930166,
+       "humidity": 78.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 5.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162113.2045748,
+       "room_humidity": 84.1,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162117.9596634,
+       "humidity": 81.4,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162119.234867,
+       "room_humidity": 87.1,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162123.0016189,
+       "humidity": 84.0,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 15.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162123.2659187,
+       "room_humidity": 88.1,
+       "room_temp": 23.15,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162128.0467234,
+       "humidity": 86.6,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 20.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162129.3191786,
+       "room_humidity": 89.7,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162133.0867872,
+       "humidity": 87.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162133.3386207,
+       "room_humidity": 90.5,
+       "room_temp": 23.05,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162138.1230223,
+       "humidity": 89.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 30.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162139.3667505,
+       "room_humidity": 91.4,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162143.1519103,
+       "humidity": 90.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 35.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162143.398503,
+       "room_humidity": 91.7,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162148.1907318,
+       "humidity": 91.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162149.4464066,
+       "room_humidity": 92.3,
+       "room_temp": 22.98,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162153.2312038,
+       "humidity": 91.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 45.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162153.4516542,
+       "room_humidity": 92.4,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162158.2687798,
+       "humidity": 92.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162159.5131497,
+       "room_humidity": 93.0,
+       "room_temp": 22.96,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162163.3087037,
+       "humidity": 92.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 55.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162163.5546956,
+       "room_humidity": 93.0,
+       "room_temp": 23.0,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162168.342509,
+       "humidity": 92.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162169.5717149,
+       "room_humidity": 93.3,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162173.3968477,
+       "humidity": 92.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162173.60304,
+       "room_humidity": 93.6,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162178.4368663,
+       "humidity": 93.5,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 70.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162179.6371372,
+       "room_humidity": 93.6,
+       "room_temp": 23.01,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162183.47336,
+       "humidity": 93.7,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 75.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162183.6483471,
+       "room_humidity": 93.7,
+       "room_temp": 23.04,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162188.514544,
+       "humidity": 93.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 80.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162189.6776571,
+       "room_humidity": 93.7,
+       "room_temp": 23.01,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162193.5537872,
+       "humidity": 93.5,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162193.716512,
+       "room_humidity": 93.6,
+       "room_temp": 23.03,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162198.589672,
+       "humidity": 93.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 90.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162199.7237573,
+       "room_humidity": 93.8,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162203.6418316,
+       "humidity": 93.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 95.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162203.7464252,
+       "room_humidity": 93.8,
+       "room_temp": 23.0,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162208.6845388,
+       "humidity": 93.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 100.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162209.7620735,
+       "room_humidity": 93.8,
+       "room_temp": 23.05,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162213.7245939,
+       "humidity": 94.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 105.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162213.768648,
+       "room_humidity": 93.9,
+       "room_temp": 23.03,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162218.7627115,
+       "humidity": 93.6,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 110.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162219.7982213,
+       "room_humidity": 93.9,
+       "room_temp": 22.98,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162223.803789,
+       "humidity": 93.9,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 115.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162223.8258357,
+       "room_humidity": 93.7,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162228.8267827,
+       "humidity": 94.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162229.8656719,
+       "room_humidity": 93.9,
+       "room_temp": 22.98,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_humidifier_command_to_alert_s": 145.829,
+     "humidifier_command_to_first_qualifying_reading_s": 24.894
+    },
+    {
+     "trial": 4,
+     "dried_before_start": true,
+     "room_at_start": {
+      "humidity": 49.7,
+      "temp": 23.13,
+      "relays": {
+       "light": 0,
+       "growlight": 0,
+       "pump": 0,
+       "fan": 0,
+       "humidifier": 0
+      }
+     },
+     "humidifier_command_client": 1797162280.1890197,
+     "humidifier_relay_on_seen_client": 1797162282.1993277,
+     "alert_generated": true,
+     "alert": {
+      "id": 31,
+      "ts": 1797162425.3946903,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 94% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 94.1,
+       "temp_c": 22.7
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797162304.4669027,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797162425.3946903,
+     "reading_before_first": {
+      "server_ts": 1797162299.4268053,
+      "humidity": 68.2
+     },
+     "elapsed_first_reading_to_alert_s": 120.928,
+     "seconds_after_hold": 0.928,
+     "trigger_reading_ts": 1797162425.391768,
+     "alert_after_trigger_reading_s": 0.0029,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.037,
+      5.04,
+      5.04,
+      5.025,
+      5.036,
+      5.038,
+      5.036,
+      5.038,
+      5.043,
+      5.043,
+      5.024,
+      5.045,
+      5.034,
+      5.036,
+      5.034,
+      5.034,
+      5.034,
+      5.037,
+      5.033,
+      5.035,
+      5.039,
+      5.089,
+      5.041,
+      5.032
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0385,
+     "interval_min_s": 5.024,
+     "interval_max_s": 5.089,
+     "humidity_min_max_during_hold": [
+      73.3,
+      94.1
+     ],
+     "temp_min_max_during_hold": [
+      22.7,
+      23.1
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 115.9,
+     "alert_humidity": 94.1,
+     "readings": [
+      {
+       "server_ts": 1797162228.8267827,
+       "humidity": 94.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162231.9667146,
+       "room_humidity": 93.6,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162233.8668742,
+       "humidity": 93.2,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 126.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162234.0056217,
+       "room_humidity": 86.2,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162238.9097698,
+       "humidity": 86.2,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 131.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162240.0305192,
+       "room_humidity": 70.1,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162243.9475226,
+       "humidity": 77.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 136.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162244.057176,
+       "room_humidity": 63.2,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162248.9908335,
+       "humidity": 69.2,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162250.0772965,
+       "room_humidity": 56.3,
+       "room_temp": 23.02,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162254.033643,
+       "humidity": 62.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162254.126955,
+       "room_humidity": 53.1,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162259.069944,
+       "humidity": 57.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162260.1482244,
+       "room_humidity": 50.0,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162279.2327552,
+       "humidity": 50.6,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162280.187754,
+       "room_humidity": 49.7,
+       "room_temp": 23.13,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162284.298315,
+       "humidity": 51.9,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162286.2132654,
+       "room_humidity": 61.1,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162289.3448443,
+       "humidity": 57.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162290.2365456,
+       "room_humidity": 66.8,
+       "room_temp": 23.03,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162294.3919826,
+       "humidity": 62.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162296.2719636,
+       "room_humidity": 74.0,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162299.4268053,
+       "humidity": 68.2,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162300.3056564,
+       "room_humidity": 77.5,
+       "room_temp": 23.09,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162304.4669027,
+       "humidity": 73.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162306.3385997,
+       "room_humidity": 81.6,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162309.5036778,
+       "humidity": 77.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 5.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162310.3453665,
+       "room_humidity": 83.7,
+       "room_temp": 23.03,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162314.5440524,
+       "humidity": 80.8,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162316.3541694,
+       "room_humidity": 86.4,
+       "room_temp": 23.01,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162319.584053,
+       "humidity": 84.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 15.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162320.359128,
+       "room_humidity": 87.7,
+       "room_temp": 22.99,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162324.6093578,
+       "humidity": 85.5,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 20.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162326.396909,
+       "room_humidity": 89.5,
+       "room_temp": 23.04,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162329.6458015,
+       "humidity": 88.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162330.4258702,
+       "room_humidity": 90.3,
+       "room_temp": 23.0,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162334.6837685,
+       "humidity": 89.3,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 30.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162336.4393651,
+       "room_humidity": 91.1,
+       "room_temp": 22.97,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162339.7200017,
+       "humidity": 90.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 35.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162340.480091,
+       "room_humidity": 91.7,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162344.7581043,
+       "humidity": 91.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162346.5107436,
+       "room_humidity": 92.4,
+       "room_temp": 22.97,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162349.8010235,
+       "humidity": 91.5,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 45.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162350.5188043,
+       "room_humidity": 92.5,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162354.8435886,
+       "humidity": 92.1,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162356.5453205,
+       "room_humidity": 93.0,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162359.8678284,
+       "humidity": 92.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 55.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162360.553812,
+       "room_humidity": 93.2,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162364.913239,
+       "humidity": 93.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 60.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162366.5651383,
+       "room_humidity": 93.2,
+       "room_temp": 22.87,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162369.9475868,
+       "humidity": 92.8,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162370.5892491,
+       "room_humidity": 93.4,
+       "room_temp": 22.83,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162374.983913,
+       "humidity": 92.7,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 70.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162376.5992417,
+       "room_humidity": 93.6,
+       "room_temp": 22.82,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162380.0181146,
+       "humidity": 93.2,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 75.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162380.604703,
+       "room_humidity": 93.9,
+       "room_temp": 22.82,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162385.0522017,
+       "humidity": 93.4,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 80.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162386.6138191,
+       "room_humidity": 93.8,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162390.0859635,
+       "humidity": 93.9,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 85.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162390.6370077,
+       "room_humidity": 93.7,
+       "room_temp": 22.86,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162395.1234484,
+       "humidity": 93.5,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 90.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162396.692161,
+       "room_humidity": 93.6,
+       "room_temp": 22.9,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162400.1563017,
+       "humidity": 93.6,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 95.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162400.7087495,
+       "room_humidity": 93.6,
+       "room_temp": 22.87,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162405.1909199,
+       "humidity": 93.5,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 100.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162406.7226567,
+       "room_humidity": 93.7,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162410.2297168,
+       "humidity": 93.8,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 105.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162410.7282786,
+       "room_humidity": 93.9,
+       "room_temp": 22.86,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162415.3189933,
+       "humidity": 93.9,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 110.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162416.7693493,
+       "room_humidity": 94.1,
+       "room_temp": 22.79,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162420.3596065,
+       "humidity": 93.9,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 115.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162420.7866328,
+       "room_humidity": 94.0,
+       "room_temp": 22.8,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162425.391768,
+       "humidity": 94.1,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162426.802565,
+       "room_humidity": 94.0,
+       "room_temp": 22.73,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_humidifier_command_to_alert_s": 145.206,
+     "humidifier_command_to_first_qualifying_reading_s": 24.278
+    },
+    {
+     "trial": 5,
+     "dried_before_start": true,
+     "room_at_start": {
+      "humidity": 50.2,
+      "temp": 23.12,
+      "relays": {
+       "light": 0,
+       "growlight": 0,
+       "pump": 0,
+       "fan": 0,
+       "humidifier": 0
+      }
+     },
+     "humidifier_command_client": 1797162477.055625,
+     "humidifier_relay_on_seen_client": 1797162479.1035254,
+     "alert_generated": true,
+     "alert": {
+      "id": 33,
+      "ts": 1797162621.9233198,
+      "type": "mold_risk",
+      "severity": "warning",
+      "message": "Mold risk: humidity 94% and 23 \u00b0C for about 2 min. Switch on the fan or open a window.",
+      "data": {
+       "humidity": 94.0,
+       "temp_c": 22.9
+      },
+      "acknowledged": false
+     },
+     "first_qualifying_reading_ts": 1797162500.9972165,
+     "first_qualifying_confirmed": true,
+     "alert_ts": 1797162621.9233198,
+     "reading_before_first": {
+      "server_ts": 1797162495.943787,
+      "humidity": 68.7
+     },
+     "elapsed_first_reading_to_alert_s": 120.926,
+     "seconds_after_hold": 0.926,
+     "trigger_reading_ts": 1797162621.9233198,
+     "alert_after_trigger_reading_s": 0.0,
+     "readings_from_first_to_trigger": 25,
+     "reporting_intervals_s": [
+      5.021,
+      5.033,
+      5.04,
+      5.038,
+      5.041,
+      5.043,
+      5.037,
+      5.031,
+      5.051,
+      5.031,
+      5.038,
+      5.039,
+      5.035,
+      5.045,
+      5.033,
+      5.072,
+      5.031,
+      5.035,
+      5.045,
+      5.036,
+      5.016,
+      5.033,
+      5.044,
+      5.058
+     ],
+     "no_reading_missed": true,
+     "interval_mean_s": 5.0386,
+     "interval_min_s": 5.016,
+     "interval_max_s": 5.072,
+     "humidity_min_max_during_hold": [
+      73.7,
+      94.0
+     ],
+     "temp_min_max_during_hold": [
+      22.8,
+      23.1
+     ],
+     "every_reading_damp_and_warm": true,
+     "server_building_seconds_last_before_alert": 115.9,
+     "alert_humidity": 94.0,
+     "readings": [
+      {
+       "server_ts": 1797162425.391768,
+       "humidity": 94.1,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162428.8558905,
+       "room_humidity": 93.8,
+       "room_temp": 22.74,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162430.4333117,
+       "humidity": 93.6,
+       "temp_c": 22.7,
+       "building_seconds_at_poll": 126.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162430.8625839,
+       "room_humidity": 86.4,
+       "room_temp": 22.77,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162435.4719834,
+       "humidity": 87.4,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 131.1,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162436.9119363,
+       "room_humidity": 70.7,
+       "room_temp": 22.89,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162440.5090578,
+       "humidity": 78.3,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 136.0,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162440.920642,
+       "room_humidity": 63.8,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162445.546981,
+       "humidity": 69.8,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162446.9425235,
+       "room_humidity": 56.9,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162450.5889766,
+       "humidity": 63.4,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162450.973419,
+       "room_humidity": 53.7,
+       "room_temp": 22.94,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162455.6218278,
+       "humidity": 58.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162457.0089214,
+       "room_humidity": 50.4,
+       "room_temp": 22.95,
+       "relays": {
+        "humidifier": 0,
+        "fan": 1
+       }
+      },
+      {
+       "server_ts": 1797162475.7801583,
+       "humidity": 51.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162477.0536184,
+       "room_humidity": 50.2,
+       "room_temp": 23.12,
+       "relays": {
+        "humidifier": 0,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162480.825423,
+       "humidity": 51.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162481.1317801,
+       "room_humidity": 58.3,
+       "room_temp": 23.1,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162485.8628526,
+       "humidity": 57.1,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162487.1425993,
+       "room_humidity": 67.5,
+       "room_temp": 23.06,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162490.899353,
+       "humidity": 63.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162491.16325,
+       "room_humidity": 72.2,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162495.943787,
+       "humidity": 68.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162497.1719317,
+       "room_humidity": 77.9,
+       "room_temp": 23.08,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162500.9972165,
+       "humidity": 73.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 0.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162501.1993682,
+       "room_humidity": 80.8,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162506.0183785,
+       "humidity": 77.8,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 5.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162507.244571,
+       "room_humidity": 84.4,
+       "room_temp": 23.07,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162511.051646,
+       "humidity": 81.1,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 10.0,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162511.2875638,
+       "room_humidity": 86.2,
+       "room_temp": 23.03,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162516.0915246,
+       "humidity": 83.7,
+       "temp_c": 23.1,
+       "building_seconds_at_poll": 15.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162517.2981927,
+       "room_humidity": 88.1,
+       "room_temp": 22.96,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162521.1292374,
+       "humidity": 86.2,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 20.1,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162521.3024297,
+       "room_humidity": 89.3,
+       "room_temp": 22.97,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162526.170568,
+       "humidity": 88.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 25.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162527.344291,
+       "room_humidity": 90.5,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162531.2140367,
+       "humidity": 89.5,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 30.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162531.3473196,
+       "room_humidity": 91.1,
+       "room_temp": 22.89,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162536.2512841,
+       "humidity": 90.3,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 35.2,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162537.3602521,
+       "room_humidity": 91.8,
+       "room_temp": 22.89,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162541.2819955,
+       "humidity": 91.8,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 40.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162541.3846538,
+       "room_humidity": 92.1,
+       "room_temp": 22.87,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162546.3331249,
+       "humidity": 91.4,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 45.3,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162547.4131067,
+       "room_humidity": 92.8,
+       "room_temp": 22.83,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162551.3645625,
+       "humidity": 92.1,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 50.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162551.4217055,
+       "room_humidity": 93.1,
+       "room_temp": 22.82,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162556.4022725,
+       "humidity": 92.6,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 55.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162557.4329965,
+       "room_humidity": 93.3,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162561.4411025,
+       "humidity": 93.2,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 60.4,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162561.4774563,
+       "room_humidity": 93.2,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162566.4756749,
+       "humidity": 92.8,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 65.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162567.4985836,
+       "room_humidity": 93.4,
+       "room_temp": 22.83,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162571.5207546,
+       "humidity": 93.3,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 70.5,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162573.5216153,
+       "room_humidity": 93.6,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162576.5537236,
+       "humidity": 93.0,
+       "temp_c": 23.0,
+       "building_seconds_at_poll": 75.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162577.5506437,
+       "room_humidity": 93.7,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162581.625973,
+       "humidity": 93.1,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 80.6,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162583.5754073,
+       "room_humidity": 93.7,
+       "room_temp": 22.84,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162586.656532,
+       "humidity": 93.7,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 85.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162587.5794225,
+       "room_humidity": 93.9,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162591.6913183,
+       "humidity": 93.7,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 90.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162593.5948544,
+       "room_humidity": 93.8,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162596.735866,
+       "humidity": 93.1,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 95.7,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162597.6326835,
+       "room_humidity": 93.7,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162601.7715745,
+       "humidity": 94.0,
+       "temp_c": 22.8,
+       "building_seconds_at_poll": 100.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162603.6590464,
+       "room_humidity": 93.6,
+       "room_temp": 22.85,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162606.787898,
+       "humidity": 93.9,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 105.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162607.6665974,
+       "room_humidity": 93.6,
+       "room_temp": 22.86,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162611.820868,
+       "humidity": 93.6,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 110.8,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162613.7080696,
+       "room_humidity": 93.6,
+       "room_temp": 22.88,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162616.8648794,
+       "humidity": 93.4,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 115.9,
+       "risk_at_poll": false,
+       "polled_at_client": 1797162617.7377267,
+       "room_humidity": 93.3,
+       "room_temp": 22.91,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      },
+      {
+       "server_ts": 1797162621.9233198,
+       "humidity": 94.0,
+       "temp_c": 22.9,
+       "building_seconds_at_poll": 120.9,
+       "risk_at_poll": true,
+       "polled_at_client": 1797162623.7517488,
+       "room_humidity": 93.5,
+       "room_temp": 22.92,
+       "relays": {
+        "humidifier": 1,
+        "fan": 0
+       }
+      }
+     ],
+     "total_from_humidifier_command_to_alert_s": 144.868,
+     "humidifier_command_to_first_qualifying_reading_s": 23.942
+    }
+   ],
+   "summary": {
+    "trials": 5,
+    "alerts_generated": 5,
+    "first_reading_confirmed": 5,
+    "no_reading_missed": 5,
+    "all_readings_damp_and_warm": 5,
+    "seconds_after_hold": {
+     "min": 0.926,
+     "max": 1.0,
+     "mean": 0.956
+    },
+    "elapsed_first_reading_to_alert_s": {
+     "min": 120.926,
+     "max": 121.0,
+     "mean": 120.956
+    },
+    "within_0_3_s": 0,
+    "alert_after_trigger_reading_s_max": 0.0029,
+    "interval_mean_s": 5.0398,
+    "derived_expected_seconds_after_hold": {
+     "value": 0.955,
+     "how": "ceil(120.0/5.0398) x 5.0398 - 120.0"
+    },
+    "total_from_humidifier_command_to_alert_s": {
+     "min": 144.369,
+     "max": 145.829,
+     "mean": 145.047
+    }
+   }
+  }
+ },
+ "server_requests": 815,
+ "server_refusals_429": 0,
+ "finished_client": 1797162653.9939723
+}
