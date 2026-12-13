@@ -1,0 +1,11 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>
+plugins: anyio-4.16.0
+collected 52 items
+
+simulator\tests\test_door_hardware.py ........................           [ 46%]
+simulator\tests\test_plant_hardware.py ............................      [100%]
+
+============================= 52 passed in 1.74s ==============================
+exit 0

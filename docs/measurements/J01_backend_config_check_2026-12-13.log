@@ -1,0 +1,4 @@
+checked 2026-12-13 20:52:57
+19816 started 2026-12-13 20:02:11 | cwd <repo>\backend | HOME_MOLD_HOLD_SECONDS in process environment: 120
+25772 started 2026-12-13 20:02:11 | cwd <repo>\backend | HOME_MOLD_HOLD_SECONDS in process environment: 120
+backend/.env also has: HOME_MOLD_HOLD_SECONDS=10 (the process environment takes priority in pydantic-settings)

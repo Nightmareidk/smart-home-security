@@ -1,0 +1,15 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>\ai\vision
+plugins: anyio-4.16.0
+collected 75 items
+
+tests\test_camera.py ................                                    [ 21%]
+tests\test_confirm.py ......                                             [ 29%]
+tests\test_models.py ......                                              [ 37%]
+tests\test_pipeline.py ............                                      [ 53%]
+tests\test_publisher.py .................                                [ 76%]
+tests\test_scene.py ..................                                   [100%]
+
+============================= 75 passed in 12.30s =============================
+exit 0

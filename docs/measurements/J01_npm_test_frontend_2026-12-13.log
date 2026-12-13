@@ -1,0 +1,815 @@
+
+> smart-home-app@1.0.0 test
+> node --experimental-strip-types --no-warnings --import ./tests/ts-imports.mjs --test "tests/*.test.mjs"
+
+TAP version 13
+# Subtest: a new critical alert is added once, and counted once
+ok 1 - a new critical alert is added once, and counted once
+  ---
+  duration_ms: 3.0315
+  ...
+# Subtest: a seen alert leaves the critical list, but is kept in the recent list
+ok 2 - a seen alert leaves the critical list, but is kept in the recent list
+  ---
+  duration_ms: 0.6587
+  ...
+# Subtest: the recent list has no duplicates and stays short
+ok 3 - the recent list has no duplicates and stays short
+  ---
+  duration_ms: 4.8174
+  ...
+# Subtest: an open critical alert is shown once, above the recent list
+ok 4 - an open critical alert is shown once, above the recent list
+  ---
+  duration_ms: 0.5479
+  ...
+# Subtest: if the full list cannot be loaded, every critical alert that is known is still shown, and the count is not called exact
+ok 5 - if the full list cannot be loaded, every critical alert that is known is still shown, and the count is not called exact
+  ---
+  duration_ms: 0.352
+  ...
+# Subtest: the first page is loaded, with the full count
+ok 6 - the first page is loaded, with the full count
+  ---
+  duration_ms: 9.6943
+  ...
+# Subtest: showing more can reach every alert, without duplicates
+ok 7 - showing more can reach every alert, without duplicates
+  ---
+  duration_ms: 1.5869
+  ...
+# Subtest: a page that repeats an alert does not duplicate it or load for ever
+ok 8 - a page that repeats an alert does not duplicate it or load for ever
+  ---
+  duration_ms: 0.5113
+  ...
+# Subtest: the list is loaded again if an alert that is not loaded was seen, or if it would look empty
+ok 9 - the list is loaded again if an alert that is not loaded was seen, or if it would look empty
+  ---
+  duration_ms: 0.7237
+  ...
+# Subtest: an alert that arrives during a slow request is not lost when the answer arrives
+ok 10 - an alert that arrives during a slow request is not lost when the answer arrives
+  ---
+  duration_ms: 11.9784
+  ...
+# Subtest: an alert that was seen during a slow request does not come back
+ok 11 - an alert that was seen during a slow request does not come back
+  ---
+  duration_ms: 11.7149
+  ...
+# Subtest: an alert that is already in the answer is not counted twice
+ok 12 - an alert that is already in the answer is not counted twice
+  ---
+  duration_ms: 4.3685
+  ...
+# Subtest: several requests to refresh become one more request, not many
+ok 13 - several requests to refresh become one more request, not many
+  ---
+  duration_ms: 0.8181
+  ...
+# Subtest: a failure keeps what is known, says so, and can be tried again
+ok 14 - a failure keeps what is known, says so, and can be tried again
+  ---
+  duration_ms: 1.0604
+  ...
+# Subtest: after changing server, a late answer, failure or message from the old one changes nothing
+ok 15 - after changing server, a late answer, failure or message from the old one changes nothing
+  ---
+  duration_ms: 0.7538
+  ...
+# Subtest: the status says if the local AI can be used, and that the rules work either way
+ok 16 - the status says if the local AI can be used, and that the rules work either way
+  ---
+  duration_ms: 2.8856
+  ...
+# Subtest: nothing is said when the status is not known, and an unknown state is never called ready
+ok 17 - nothing is said when the status is not known, and an unknown state is never called ready
+  ---
+  duration_ms: 0.4031
+  ...
+# Subtest: a model never appears to be in the cloud when the server says local, and the reverse
+ok 18 - a model never appears to be in the cloud when the server says local, and the reverse
+  ---
+  duration_ms: 0.5817
+  ...
+# Subtest: an answer whose tool was chosen by the local AI says so; the facts still come from the house
+ok 19 - an answer whose tool was chosen by the local AI says so; the facts still come from the house
+  ---
+  duration_ms: 0.3781
+  ...
+# Subtest: the cloud status says that questions may go to Groq, and never claims it works before it has answered
+ok 20 - the cloud status says that questions may go to Groq, and never claims it works before it has answered
+  ---
+  duration_ms: 0.5607
+  ...
+# Subtest: when the cloud cannot be used, the status says why in plain words, and that the rules still work
+ok 21 - when the cloud cannot be used, the status says why in plain words, and that the rules still work
+  ---
+  duration_ms: 0.5112
+  ...
+# Subtest: an answer whose tool was chosen by the cloud AI says so, and a rules answer never does
+ok 22 - an answer whose tool was chosen by the cloud AI says so, and a rules answer never does
+  ---
+  duration_ms: 0.3141
+  ...
+# Subtest: a full bucket is drawn at its middle
+ok 23 - a full bucket is drawn at its middle
+  ---
+  duration_ms: 1.6972
+  ...
+# Subtest: a partial first or last bucket uses only the part inside the period
+ok 24 - a partial first or last bucket uses only the part inside the period
+  ---
+  duration_ms: 0.3571
+  ...
+# Subtest: a missing bucket starts a new run, and buckets side by side stay together
+ok 25 - a missing bucket starts a new run, and buckets side by side stay together
+  ---
+  duration_ms: 1.376
+  ...
+# Subtest: gaps at the start, middle and end are found with their real times
+ok 26 - gaps at the start, middle and end are found with their real times
+  ---
+  duration_ms: 0.5097
+  ...
+# Subtest: a part of a bucket with no reading yet at either end is not called a gap
+ok 27 - a part of a bucket with no reading yet at either end is not called a gap
+  ---
+  duration_ms: 0.2951
+  ...
+# Subtest: with no points there is one gap: the whole period
+ok 28 - with no points there is one gap: the whole period
+  ---
+  duration_ms: 0.2999
+  ...
+# Subtest: the fixed scale is always 0 to 100
+ok 29 - the fixed scale is always 0 to 100
+  ---
+  duration_ms: 0.2089
+  ...
+# Subtest: the automatic scale covers the lowest min and highest max with space around them
+ok 30 - the automatic scale covers the lowest min and highest max with space around them
+  ---
+  duration_ms: 7.085
+  ...
+# Subtest: the automatic scale gives a flat line space above and below
+ok 31 - the automatic scale gives a flat line space above and below
+  ---
+  duration_ms: 0.5679
+  ...
+# Subtest: the automatic scale works below zero, around zero, and for the full sensor range
+ok 32 - the automatic scale works below zero, around zero, and for the full sensor range
+  ---
+  duration_ms: 1.0509
+  ...
+# Subtest: every automatic scale has 3 to 6 evenly spaced labels, and no value touches its edges
+ok 33 - every automatic scale has 3 to 6 evenly spaced labels, and no value touches its edges
+  ---
+  duration_ms: 3.1619
+  ...
+# Subtest: points are placed by real time, and the band goes along the max and back along the min
+ok 34 - points are placed by real time, and the band goes along the max and back along the min
+  ---
+  duration_ms: 1.5462
+  ...
+# Subtest: a gap gives separate lines and bands, spaced by time and not by how many points there are
+ok 35 - a gap gives separate lines and bands, spaced by time and not by how many points there are
+  ---
+  duration_ms: 0.9282
+  ...
+# Subtest: a single bucket is a dot with its own range, as wide as the bucket
+ok 36 - a single bucket is a dot with its own range, as wide as the bucket
+  ---
+  duration_ms: 0.4786
+  ...
+# Subtest: a very short single bucket still has a range wide enough to see
+ok 37 - a very short single bucket still has a range wide enough to see
+  ---
+  duration_ms: 0.3581
+  ...
+# Subtest: single buckets between gaps are dots, and longer runs are still lines
+ok 38 - single buckets between gaps are dots, and longer runs are still lines
+  ---
+  duration_ms: 1.1919
+  ...
+# Subtest: a real zero is drawn on the bottom line, and 100 on the top line
+ok 39 - a real zero is drawn on the bottom line, and 100 on the top line
+  ---
+  duration_ms: 0.6621
+  ...
+# Subtest: a flat line stays flat
+ok 40 - a flat line stays flat
+  ---
+  duration_ms: 0.3224
+  ...
+# Subtest: no points means nothing is drawn
+ok 41 - no points means nothing is drawn
+  ---
+  duration_ms: 0.1512
+  ...
+# Subtest: nothing is drawn outside the period, even for partial first and last buckets
+ok 42 - nothing is drawn outside the period, even for partial first and last buckets
+  ---
+  duration_ms: 0.3683
+  ...
+# Subtest: 1 hour: labels are on whole quarter hours in local time
+ok 43 - 1 hour: labels are on whole quarter hours in local time
+  ---
+  duration_ms: 3.1477
+  ...
+# Subtest: 24 hours: labels are on whole local hours, and midnight shows the date
+ok 44 - 24 hours: labels are on whole local hours, and midnight shows the date
+  ---
+  duration_ms: 0.6797
+  ...
+# Subtest: 7 days: labels are dates at local midnight
+ok 45 - 7 days: labels are dates at local midnight
+  ---
+  duration_ms: 0.5003
+  ...
+# Subtest: 7 days: still local midnight when the clocks change
+ok 46 - 7 days: still local midnight when the clocks change
+  ---
+  duration_ms: 5.2039
+  ...
+# Subtest: 24 hours: labels are still on whole hours when the clocks change
+ok 47 - 24 hours: labels are still on whole hours when the clocks change
+  ---
+  duration_ms: 0.4991
+  ...
+# Subtest: labels are always inside the period, in order, and at least 50 px apart, at every width
+ok 48 - labels are always inside the period, in order, and at least 50 px apart, at every width
+  ---
+  duration_ms: 5.3021
+  ...
+# Subtest: dates and times are in local time
+ok 49 - dates and times are in local time
+  ---
+  duration_ms: 0.8659
+  ...
+# Subtest: lengths of time are easy to read
+ok 50 - lengths of time are easy to read
+  ---
+  duration_ms: 0.2842
+  ...
+# Subtest: live readings share one label, with the age of the oldest one
+ok 51 - live readings share one label, with the age of the oldest one
+  ---
+  duration_ms: 3.0153
+  ...
+# Subtest: readings never share a live label if one of them is not live
+ok 52 - readings never share a live label if one of them is not live
+  ---
+  duration_ms: 0.6107
+  ...
+# Subtest: each reading says what is true for itself
+ok 53 - each reading says what is true for itself
+  ---
+  duration_ms: 0.3399
+  ...
+# Subtest: a mold risk is only current while both readings are
+ok 54 - a mold risk is only current while both readings are
+  ---
+  duration_ms: 0.8777
+  ...
+# Subtest: if one reading is not current, its name is given and the warning is kept
+ok 55 - if one reading is not current, its name is given and the warning is kept
+  ---
+  duration_ms: 1.5414
+  ...
+# Subtest: after reconnecting, fresh readings from before are not enough
+ok 56 - after reconnecting, fresh readings from before are not enough
+  ---
+  duration_ms: 0.2328
+  ...
+# Subtest: after a gap, the app does not say that the air was damp during it
+ok 57 - after a gap, the app does not say that the air was damp during it
+  ---
+  duration_ms: 0.4104
+  ...
+# Subtest: not being able to check is not the same as no risk
+ok 58 - not being able to check is not the same as no risk
+  ---
+  duration_ms: 0.4879
+  ...
+# Subtest: older servers still work, and never give a current mold risk without fresh readings
+ok 59 - older servers still work, and never give a current mold risk without fresh readings
+  ---
+  duration_ms: 0.8086
+  ...
+# Subtest: only a server that says so keeps conversations
+ok 60 - only a server that says so keeps conversations
+  ---
+  duration_ms: 1.2319
+  ...
+# Subtest: the next question uses the id the server sent back
+ok 61 - the next question uses the id the server sent back
+  ---
+  duration_ms: 2.6948
+  ...
+# Subtest: a reply without an id, or with something that is not one, keeps the current id
+ok 62 - a reply without an id, or with something that is not one, keeps the current id
+  ---
+  duration_ms: 0.3728
+  ...
+# Subtest: a follow-up says it continued the earlier question; other answers keep their notes
+ok 63 - a follow-up says it continued the earlier question; other answers keep their notes
+  ---
+  duration_ms: 0.3613
+  ...
+# Subtest: asking for the whole question is not shown as a failure, and is not a question back with suggestions
+ok 64 - asking for the whole question is not shown as a failure, and is not a question back with suggestions
+  ---
+  duration_ms: 3.0948
+  ...
+# Subtest: green only when checked, red when unavailable, neutral when off or not checked yet
+ok 65 - green only when checked, red when unavailable, neutral when off or not checked yet
+  ---
+  duration_ms: 1.9419
+  ...
+# Subtest: a cloud that is not allowed, or not used, is shown as off
+ok 66 - a cloud that is not allowed, or not used, is shown as off
+  ---
+  duration_ms: 1.7563
+  ...
+# Subtest: a reading gets older by itself, and is outdated after the limit the server sent
+ok 67 - a reading gets older by itself, and is outdated after the limit the server sent
+  ---
+  duration_ms: 4.3391
+  ...
+# Subtest: the limit is never decided in the app
+ok 68 - the limit is never decided in the app
+  ---
+  duration_ms: 0.3823
+  ...
+# Subtest: waiting never makes a reading better
+ok 69 - waiting never makes a reading better
+  ---
+  duration_ms: 0.6369
+  ...
+# Subtest: nothing is current while the app is not connected to the server
+ok 70 - nothing is current while the app is not connected to the server
+  ---
+  duration_ms: 0.5111
+  ...
+# Subtest: a reading whose age is not known is never current
+ok 71 - a reading whose age is not known is never current
+  ---
+  duration_ms: 0.2239
+  ...
+# Subtest: a clock that is changed cannot make a reading look newer
+ok 72 - a clock that is changed cannot make a reading look newer
+  ---
+  duration_ms: 0.2345
+  ...
+# Subtest: ages are rounded down and easy to read
+ok 73 - ages are rounded down and easy to read
+  ---
+  duration_ms: 0.645
+  ...
+# Subtest: each kind of reading has a simple label
+ok 74 - each kind of reading has a simple label
+  ---
+  duration_ms: 0.5916
+  ...
+# Subtest: a sensor with no value is unavailable, with the reason
+ok 75 - a sensor with no value is unavailable, with the reason
+  ---
+  duration_ms: 0.5756
+  ...
+# Subtest: zero is a real value
+ok 76 - zero is a real value
+  ---
+  duration_ms: 0.957
+  ...
+# Subtest: only a current reading has the live label
+ok 77 - only a current reading has the live label
+  ---
+  duration_ms: 1.5013
+  ...
+# Subtest: danger is clear now, and stays clear when it is old or the connection is lost
+ok 78 - danger is clear now, and stays clear when it is old or the connection is lost
+  ---
+  duration_ms: 0.9777
+  ...
+# Subtest: a new danger is not hidden by an old one, or an old one by a new normal reading
+ok 79 - a new danger is not hidden by an old one, or an old one by a new normal reading
+  ---
+  duration_ms: 0.4178
+  ...
+# Subtest: missing or old information is never called clear
+ok 80 - missing or old information is never called clear
+  ---
+  duration_ms: 2.6842
+  ...
+# Subtest: even clear readings are not a promise
+ok 81 - even clear readings are not a promise
+  ---
+  duration_ms: 0.2363
+  ...
+# Subtest: a door that has not changed for days is still current, but only a confirmed one is green
+ok 82 - a door that has not changed for days is still current, but only a confirmed one is green
+  ---
+  duration_ms: 0.4731
+  ...
+# Subtest: armed is only green while the house can be watched
+ok 83 - armed is only green while the house can be watched
+  ---
+  duration_ms: 0.3139
+  ...
+# Subtest: the connection to the server and to the house are separate
+ok 84 - the connection to the server and to the house are separate
+  ---
+  duration_ms: 0.2298
+  ...
+# Subtest: the alarm text separates a sent command, a report and what cannot be known
+ok 85 - the alarm text separates a sent command, a report and what cannot be known
+  ---
+  duration_ms: 1.5332
+  ...
+# Subtest: an older server never gives a live reading or a green state
+ok 86 - an older server never gives a live reading or a green state
+  ---
+  duration_ms: 0.8831
+  ...
+# Subtest: a conversation from this morning shows the local time, not UTC
+ok 87 - a conversation from this morning shows the local time, not UTC
+  ---
+  duration_ms: 3.1997
+  ...
+# Subtest: recent, yesterday and older conversations
+ok 88 - recent, yesterday and older conversations
+  ---
+  duration_ms: 0.4968
+  ...
+# Subtest: a history answer from the rules has no note, like every rules answer
+ok 89 - a history answer from the rules has no note, like every rules answer
+  ---
+  duration_ms: 1.9332
+  ...
+# Subtest: a history answer chosen by a model says the facts come from the saved history
+ok 90 - a history answer chosen by a model says the facts come from the saved history
+  ---
+  duration_ms: 0.381
+  ...
+# Subtest: two answers at once, and answers about now, still say the house sensors
+ok 91 - two answers at once, and answers about now, still say the house sensors
+  ---
+  duration_ms: 0.2816
+  ...
+# Subtest: a limit about the past is not a failure of the model and has no facts note
+ok 92 - a limit about the past is not a failure of the model and has no facts note
+  ---
+  duration_ms: 0.3742
+  ...
+# Subtest: which period? is a question back with whole read-only questions, never sent by themselves
+ok 93 - which period? is a question back with whole read-only questions, never sent by themselves
+  ---
+  duration_ms: 1.4889
+  ...
+# Subtest: more than two questions asks to narrow them, with at most three suggestions
+ok 94 - more than two questions asks to narrow them, with at most three suggestions
+  ---
+  duration_ms: 0.3509
+  ...
+# Subtest: an older server without "asks" keeps the Stage 2.3.5 words
+ok 95 - an older server without "asks" keeps the Stage 2.3.5 words
+  ---
+  duration_ms: 0.3858
+  ...
+# Subtest: an unknown "asks" value is not trusted to change the words
+ok 96 - an unknown "asks" value is not trusted to change the words
+  ---
+  duration_ms: 0.2322
+  ...
+# Subtest: a tap chooses the bucket under it, using real time
+ok 97 - a tap chooses the bucket under it, using real time
+  ---
+  duration_ms: 2.3067
+  ...
+# Subtest: a tap in the empty edges of the plot chooses the first or last bucket
+ok 98 - a tap in the empty edges of the plot chooses the first or last bucket
+  ---
+  duration_ms: 0.5293
+  ...
+# Subtest: a tap where data is missing chooses the empty bucket, and never jumps to nearby data
+ok 99 - a tap where data is missing chooses the empty bucket, and never jumps to nearby data
+  ---
+  duration_ms: 1.8673
+  ...
+# Subtest: a lone dot can be tapped anywhere on the dot, but not further away
+ok 100 - a lone dot can be tapped anywhere on the dot, but not further away
+  ---
+  duration_ms: 0.4154
+  ...
+# Subtest: the end of a line is not treated like a lone dot
+ok 101 - the end of a line is not treated like a lone dot
+  ---
+  duration_ms: 0.189
+  ...
+# Subtest: a bucket gives its time and its exact values
+ok 102 - a bucket gives its time and its exact values
+  ---
+  duration_ms: 1.1412
+  ...
+# Subtest: a missing bucket has no values, not zeros
+ok 103 - a missing bucket has no values, not zeros
+  ---
+  duration_ms: 0.42
+  ...
+# Subtest: partial first and last buckets only give the time inside the period
+ok 104 - partial first and last buckets only give the time inside the period
+  ---
+  duration_ms: 0.2417
+  ...
+# Subtest: moving goes through neighbouring buckets one at a time
+ok 105 - moving goes through neighbouring buckets one at a time
+  ---
+  duration_ms: 0.4889
+  ...
+# Subtest: moving stops once in a gap, so it is noticed, and then continues to the next data
+ok 106 - moving stops once in a gap, so it is noticed, and then continues to the next data
+  ---
+  duration_ms: 0.5262
+  ...
+# Subtest: a gap of one bucket is still a stop
+ok 107 - a gap of one bucket is still a stop
+  ---
+  duration_ms: 0.1902
+  ...
+# Subtest: moving never leaves the period
+ok 108 - moving never leaves the period
+  ---
+  duration_ms: 0.1204
+  ...
+# Subtest: a gap at either end is a stop, and there is nothing after it
+ok 109 - a gap at either end is a stop, and there is nothing after it
+  ---
+  duration_ms: 0.1065
+  ...
+# Subtest: every point and every gap can be reached in both directions
+ok 110 - every point and every gap can be reached in both directions
+  ---
+  duration_ms: 0.2919
+  ...
+# Subtest: simple charts keep the lowest and highest labels, and the middle one if there is one
+ok 111 - simple charts keep the lowest and highest labels, and the middle one if there is one
+  ---
+  duration_ms: 0.2097
+  ...
+# Subtest: shading goes from the average down to the bottom, and stops at every gap
+ok 112 - shading goes from the average down to the bottom, and stops at every gap
+  ---
+  duration_ms: 6.8368
+  ...
+# Subtest: a lone dot has no shading, because it has no width
+ok 113 - a lone dot has no shading, because it has no width
+  ---
+  duration_ms: 0.7795
+  ...
+# Subtest: time labels can be spread out more, and there are still at least two on a phone
+ok 114 - time labels can be spread out more, and there are still at least two on a phone
+  ---
+  duration_ms: 20.6509
+  ...
+# Subtest: the modes are described in plain words, with the real models
+ok 115 - the modes are described in plain words, with the real models
+  ---
+  duration_ms: 5.5087
+  ...
+# Subtest: a mode the server does not allow says why, and only the server can change it
+ok 116 - a mode the server does not allow says why, and only the server can change it
+  ---
+  duration_ms: 0.3838
+  ...
+# Subtest: the privacy text comes first for the cloud and for automatic mode only when it may use the cloud
+ok 117 - the privacy text comes first for the cloud and for automatic mode only when it may use the cloud
+  ---
+  duration_ms: 0.7947
+  ...
+# Subtest: a model is only called ready or available after it has worked
+ok 118 - a model is only called ready or available after it has worked
+  ---
+  duration_ms: 0.7058
+  ...
+# Subtest: the screen says when the server did not use the saved choice
+ok 119 - the screen says when the server did not use the saved choice
+  ---
+  duration_ms: 0.4215
+  ...
+# Subtest: the Jarvis tab shows the mode, and the model state only when it adds something
+ok 120 - the Jarvis tab shows the mode, and the model state only when it adds something
+  ---
+  duration_ms: 0.4221
+  ...
+# Subtest: an answer is labelled with the model that really chose it, also after a fallback
+ok 121 - an answer is labelled with the model that really chose it, also after a fallback
+  ---
+  duration_ms: 0.4424
+  ...
+# Subtest: the settings load, show loading first, and tell an older server apart from a failure
+ok 122 - the settings load, show loading first, and tell an older server apart from a failure
+  ---
+  duration_ms: 17.9775
+  ...
+# Subtest: a local or rules choice is saved straight away, and success is only shown after the server confirmed it
+ok 123 - a local or rules choice is saved straight away, and success is only shown after the server confirmed it
+  ---
+  duration_ms: 0.982
+  ...
+# Subtest: the cloud is only chosen after the privacy text, and cancel sends nothing
+ok 124 - the cloud is only chosen after the privacy text, and cancel sends nothing
+  ---
+  duration_ms: 1.8591
+  ...
+# Subtest: quick presses send one change at a time, and nothing while one is being saved
+ok 125 - quick presses send one change at a time, and nothing while one is being saved
+  ---
+  duration_ms: 0.8204
+  ...
+# Subtest: a mode the server does not allow cannot be chosen from the app
+ok 126 - a mode the server does not allow cannot be chosen from the app
+  ---
+  duration_ms: 0.3583
+  ...
+# Subtest: when the server refuses or cannot save, the screen says so and shows what the server really uses
+ok 127 - when the server refuses or cannot save, the screen says so and shows what the server really uses
+  ---
+  duration_ms: 0.7505
+  ...
+# Subtest: a danger saved before a restart is a last known danger, never a live one
+ok 128 - a danger saved before a restart is a last known danger, never a live one
+  ---
+  duration_ms: 2.9482
+  ...
+# Subtest: a switch only needs no hint when its state is confirmed
+ok 129 - a switch only needs no hint when its state is confirmed
+  ---
+  duration_ms: 0.3496
+  ...
+# Subtest: every other switch says that it is not confirmed
+ok 130 - every other switch says that it is not confirmed
+  ---
+  duration_ms: 0.3929
+  ...
+# Subtest: a command that the broker refused is never shown as waiting or as done
+ok 131 - a command that the broker refused is never shown as waiting or as done
+  ---
+  duration_ms: 0.3429
+  ...
+# Subtest: a refused login is explained, and still never looks connected
+ok 132 - a refused login is explained, and still never looks connected
+  ---
+  duration_ms: 0.2553
+  ...
+# Subtest: temperature says how far it ranged, with the real values
+ok 133 - temperature says how far it ranged, with the real values
+  ---
+  duration_ms: 1.6159
+  ...
+# Subtest: air quality gives the score out of 100, and never says what a score means for health
+ok 134 - air quality gives the score out of 100, and never says what a score means for health
+  ---
+  duration_ms: 0.71
+  ...
+# Subtest: humidity says when it was highest and lowest, as times between two clock times
+ok 135 - humidity says when it was highest and lowest, as times between two clock times
+  ---
+  duration_ms: 0.7562
+  ...
+# Subtest: each time has its own date when they are not all on the same day
+ok 136 - each time has its own date when they are not all on the same day
+  ---
+  duration_ms: 0.272
+  ...
+# Subtest: each plant is described by its soil moisture, and nothing is said about watering
+ok 137 - each plant is described by its soil moisture, and nothing is said about watering
+  ---
+  duration_ms: 0.452
+  ...
+# Subtest: humidity never mentions mold
+ok 138 - humidity never mentions mold
+  ---
+  duration_ms: 0.2729
+  ...
+# Subtest: neighbouring buckets with the same highest value are joined into one time
+ok 139 - neighbouring buckets with the same highest value are joined into one time
+  ---
+  duration_ms: 0.448
+  ...
+# Subtest: if the highest or lowest value happened at separate times, no single time is chosen
+ok 140 - if the highest or lowest value happened at separate times, no single time is chosen
+  ---
+  duration_ms: 0.4104
+  ...
+# Subtest: if neither has one clear time, the sentence gives the range, which is more useful
+ok 141 - if neither has one clear time, the sentence gives the range, which is more useful
+  ---
+  duration_ms: 0.3759
+  ...
+# Subtest: a gap between two equal highest values also counts as separate times
+ok 142 - a gap between two equal highest values also counts as separate times
+  ---
+  duration_ms: 0.4185
+  ...
+# Subtest: if the highest and lowest values are in the same bucket, it says so once
+ok 143 - if the highest and lowest values are in the same bucket, it says so once
+  ---
+  duration_ms: 0.1748
+  ...
+# Subtest: times that only differ by seconds look the same, so they are only said once
+ok 144 - times that only differ by seconds look the same, so they are only said once
+  ---
+  duration_ms: 0.217
+  ...
+# Subtest: with only one bucket, humidity says how far it ranged instead of repeating one time
+ok 145 - with only one bucket, humidity says how far it ranged instead of repeating one time
+  ---
+  duration_ms: 0.088
+  ...
+# Subtest: values that never changed are described as staying the same, including zero
+ok 146 - values that never changed are described as staying the same, including zero
+  ---
+  duration_ms: 0.0978
+  ...
+# Subtest: changes too small to show are not described as a range between two equal numbers
+ok 147 - changes too small to show are not described as a range between two equal numbers
+  ---
+  duration_ms: 0.0713
+  ...
+# Subtest: a single reading is called a single reading
+ok 148 - a single reading is called a single reading
+  ---
+  duration_ms: 0.0866
+  ...
+# Subtest: with no readings there is no sentence, so nothing can be made up
+ok 149 - with no readings there is no sentence, so nothing can be made up
+  ---
+  duration_ms: 0.3307
+  ...
+# Subtest: sensors have the right names, units and scales, and unknown names are ignored
+ok 150 - sensors have the right names, units and scales, and unknown names are ignored
+  ---
+  duration_ms: 1.6312
+  ...
+# Subtest: values have one decimal place and their unit
+ok 151 - values have one decimal place and their unit
+  ---
+  duration_ms: 0.3245
+  ...
+# Subtest: reading counts and periods are easy to read
+ok 152 - reading counts and periods are easy to read
+  ---
+  duration_ms: 42.5728
+  ...
+# Subtest: lengths of time name the day, or both days when they cross midnight
+ok 153 - lengths of time name the day, or both days when they cross midnight
+  ---
+  duration_ms: 0.155
+  ...
+# Subtest: less than a minute is given as one time, not as "17:15 to 17:15"
+ok 154 - less than a minute is given as one time, not as "17:15 to 17:15"
+  ---
+  duration_ms: 0.0739
+  ...
+# Subtest: a question back is recognised, and an answer or a refusal is not
+ok 155 - a question back is recognised, and an answer or a refusal is not
+  ---
+  duration_ms: 0.6514
+  ...
+# Subtest: the suggestions are the whole questions the server sent, in order
+ok 156 - the suggestions are the whole questions the server sent, in order
+  ---
+  duration_ms: 0.5797
+  ...
+# Subtest: an older server, or any other reply, gives no suggestions
+ok 157 - an older server, or any other reply, gives no suggestions
+  ---
+  duration_ms: 0.1215
+  ...
+# Subtest: only short text is offered, at most three, so nothing odd can be shown
+ok 158 - only short text is offered, at most three, so nothing odd can be shown
+  ---
+  duration_ms: 0.1297
+  ...
+# Subtest: a question back from a model says which model found two meanings
+ok 159 - a question back from a model says which model found two meanings
+  ---
+  duration_ms: 0.2217
+  ...
+# Subtest: the notes for answers and refusals are unchanged
+ok 160 - the notes for answers and refusals are unchanged
+  ---
+  duration_ms: 0.1209
+  ...
+1..160
+# tests 160
+# suites 0
+# pass 160
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 888.3325
+exit 0

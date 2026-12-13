@@ -1,0 +1,21 @@
+listener subscribed to home/door/command (read-only login)
+before: door {'locked': True}, access rows 32, newest {'ts': 1797182009.4987185, 'method': 'app', 'user': None, 'success': True}
+before: people []
+PASS  POST /api/door {"action": "unlock", "source": "face", "user": "sara"} is refused  HTTP 403: The door cannot be unlocked by face recognition. Use the app, the fingerprint sensor or the keypad.
+PASS  POST /api/door {"action": "unlock", "source": "face", "user": "sara", "seconds": 30} is refused  HTTP 403: The door cannot be unlocked by face recognition. Use the app, the fingerprint sensor or the keypad.
+PASS  POST /api/door {"action": "unlock", "source": "face"} is refused  HTTP 403: The door cannot be unlocked by face recognition. Use the app, the fingerprint sensor or the keypad.
+PASS  POST /api/door {"action": "unlock", "source": "voice"} is refused  HTTP 403: The door cannot be unlocked by voice. Use the app, the fingerprint sensor or the keypad.
+PASS  no message on home/door/command after the refused requests  []
+PASS  door simulator never opened during the refused requests (polled every 0.1 s)  
+PASS  access log unchanged (no face, voice or app row added)  rows 32 -> 32
+PASS  server still shows the door locked  
+PASS  presence unchanged (sara not marked home by the refused request)  []
+PASS  positive control: app unlock IS published (so the listener really sees commands)  HTTP 200, [(1797182437.1895502, 'home/door/command', '{"action": "unlock", "seconds": 5.0}')]
+PASS  app unlock opens the simulated lock and logs method 'app'  {'ts': 1797182437.1993308, 'method': 'app', 'user': None, 'success': True}
+PASS  door locks itself again after the app's time  
+PASS  right keypad PIN opens the lock and logs method 'keypad'  {'ts': 1797182446.7419658, 'method': 'keypad', 'user': None, 'success': True}
+PASS  enrolled finger opens the lock and logs 'fingerprint' with the user  {'ts': 1797182453.9882371, 'method': 'fingerprint', 'user': 'sara', 'success': True}
+PASS  door locks itself again after the fingerprint  
+PASS  rows added during this run: none with method face; only app, keypad, fingerprint  [('fingerprint', 'sara', True), ('keypad', None, True), ('app', None, True), ('app', None, True)]
+
+16 of 16 checks passed.
