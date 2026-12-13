@@ -470,6 +470,10 @@ c.commit()`,
     page.safetyRequests.length = 0;
   };
   const buzzer = () => boards.commands.filter(([topic]) => topic === BUZZER_COMMAND);
+  // S06: a live danger sounds the alarm by itself ({"action": "on", "seconds": 600}), and the boards keep sending the danger,
+  // so that command can come at any time. Every other buzzer command (an "off", or a short "on" that would stop it) must
+  // only ever come from a silence that was allowed.
+  const notTheAlarm = () => buzzer().filter(([, p]) => !(p.action === 'on' && p.seconds === 600));
   const posts = () => page.safetyRequests.filter((r) => r.method === 'POST');
   const refusals = async (reason) => {
     await page.click('button', 'Silence alarm');
@@ -487,7 +491,7 @@ c.commit()`,
     assert(silence.status === 409 && off.status === 403 && timed.status === 403, `${silence.status} ${off.status} ${timed.status}`);
     assert(jarvis.body.ok === false && jarvis.body.reply === `I have not done anything. ${silence.body.detail}`, jarvis.body.reply);
     await sleep(500);
-    assert(buzzer().length === 0, `sent: ${JSON.stringify(buzzer())}`);
+    assert(notTheAlarm().length === 0, `sent: ${JSON.stringify(notTheAlarm())}`);
   };
 
   await check('S30 silencing is refused for every reason, in the app, directly and by JARVIS, and nothing is sent', async () => {
@@ -588,7 +592,7 @@ c.commit()`,
     await page.click('button', 'Yes, silence the alarm');
     await see(/Not silenced\. It is not safe yet\..*The last flame or gas reading shows danger/);
     await sleep(500);
-    assert(posts().length === 1 && buzzer().length === 0, `${posts().length} requests, ${JSON.stringify(buzzer())}`);
+    assert(posts().length === 1 && notTheAlarm().length === 0, `${posts().length} requests, ${JSON.stringify(notTheAlarm())}`);
   });
 
   await check('S34 a failed delivery and a lost answer are not called the same thing, and nothing is tried again', async () => {

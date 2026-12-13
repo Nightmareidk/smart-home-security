@@ -66,7 +66,7 @@ the reply (turn the media volume up).
 | ☐ | Phone follow-up | Microphone: "What about the fan?" | The fan's state (the conversation is remembered) |
 | ☐ | Typed chat and history | Type "How are my plants?", then open History (clock icon) | The soil moisture of each plant; the conversation is listed |
 | ☐ | AI routing | Watch the Local AI / Cloud AI dots; Settings → Jarvis AI → "Use cloud AI for complex questions" | Jarvis chooses by itself; the dots show what is available (green), unavailable (red) or off (grey) |
-| ☐ | Alarm | Window 8: `..\backend\.venv\Scripts\python.exe sim.py scenario fire --login "$env:LOCALAPPDATA\jarvis-data\mqtt\simulator.json"` (in `simulator`) | A critical fire alert at once; Jarvis says it out loud; any history answer starts with "Danger" |
+| ☐ | Alarm | Window 8: `..\backend\.venv\Scripts\python.exe sim.py scenario fire --login "$env:LOCALAPPDATA\jarvis-data\mqtt\simulator.json"` (in `simulator`) | A critical fire alert at once; Jarvis says it out loud; the alarm (buzzer) is shown as on; any history answer starts with "Danger" |
 
 ## 4. What is real and what is simulated
 

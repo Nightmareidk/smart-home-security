@@ -95,6 +95,7 @@ export default function Settings() {
 
 const styles = StyleSheet.create({
   input: {
+    minHeight: 48,
     backgroundColor: colors.cardAlt,
     color: colors.text,
     borderRadius: radius.md,

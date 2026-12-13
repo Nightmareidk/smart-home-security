@@ -266,6 +266,20 @@ saved. A saved value that is not in the right form counts as a failure, never as
 - **JARVIS never says that the house is safe.** If safety information is missing or old, it says which.
 - This is a student project, not a certified fire or gas alarm.
 
+## Sounding the alarm (S06)
+
+The buzzer on the door board is the house alarm. `backend/app/alarm.py` decides when the server sounds it by itself:
+
+- **Every critical alert** from a live message sounds it for up to 600 seconds (the board's own limit): a possible fire
+  (flame sensor, gas sensor or camera), an unknown person while security is armed, and failed door attempts while armed.
+  Each new critical alert sounds it again.
+- A **new mold-risk warning** gives a 5-second beep, but only if nothing louder can be sounding (the buzzer reported on,
+  a command not yet confirmed, an open critical alert, a fire or gas danger, or an alarm sounded in the last 600
+  seconds): the board stops at the end of the last `on`, so a beep would cut the alarm short.
+- A message that the broker had stored, a saved danger after a restart, and time passing never sound anything.
+- Nothing else changes: an alert that does not reach the board is still saved and shown, and the rules below still
+  decide when it may be silenced. The door is never unlocked and the fan is never switched on by an alarm.
+
 ## Silencing the alarm
 
 `backend/app/alarm.py` has the only copy of the rules. `Hub.set_actuator` checks them just before it sends anything that

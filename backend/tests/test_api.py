@@ -124,7 +124,9 @@ def test_a_refused_unlock_only_names_the_ways_that_can_open_the_door(client, sou
 
 def test_the_app_can_still_unlock_and_anyone_may_lock(client):
     assert client.post("/api/door", headers=AUTH, json={"action": "unlock", "source": "app"}).status_code == 200
-    assert client.get("/api/access", headers=AUTH).json()[0]["method"] == "app"
+    assert client.get("/api/access", headers=AUTH).json() == []  # saved when the door board reports the unlock
+    send(client, "home/door/access", {"method": "app", "success": True})
+    assert [(r["method"], r["success"]) for r in client.get("/api/access", headers=AUTH).json()] == [("app", True)]
     for source in ("app", "voice", "face", "auto"):
         assert client.post("/api/door", headers=AUTH, json={"action": "lock", "source": source}).status_code == 200
 

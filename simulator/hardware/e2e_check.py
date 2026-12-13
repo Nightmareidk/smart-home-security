@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -129,6 +130,8 @@ def main():
     inject("fire")
     fire = wait_for(lambda: any(x["type"] == "fire" for x in alerts()), 40, 1)
     record("flame and smoke raise a fire alert", bool(fire))
+    sounding = wait_for(lambda: call(f"{DOOR}/")["buzzer"] and state()["actuators"].get("buzzer") is True, 10)
+    record("S06: the fire alert sounds the door board's buzzer by itself, and the server sees it on", bool(sounding))
     inject("fire_out")
 
     # a dead BME680 must make the server stop trusting the room, not keep old numbers as new
@@ -192,14 +195,36 @@ def main():
     record("the app can still unlock during a keypad lockout", bool(ok))
     wait_for(lambda: not d()["lock_open"], 10)
 
-    # the server does not let the app SOUND the buzzer (only stop it): the door must not buzz because of a stray command
+    # S06: the alarm from the fire (and any failed attempts while armed) may only be silenced when everything is safe
+    # again: the fire is out (new readings) and every open critical alert has been seen ("Got it" in the app).
+    def silence():
+        req = urllib.request.Request(f"{a.server}/api/alarm/silence", data=json.dumps({"confirm": True}).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+    critical = call(f"{a.server}/api/alerts/critical?limit=200", token=token)
+    # A timed "on" from the app would stop the alarm early (the board stops at the end of the last "on"), so it counts as
+    # silencing: while a critical alert is open it is refused, and the alarm keeps sounding.
     try:
         act("buzzer", {"action": "on", "seconds": 4})
         refused = False
     except Exception as e:  # noqa: BLE001
         refused = "403" in str(e)
-    time.sleep(1)
-    record("the app cannot switch the buzzer on (the server refuses), and the door buzzer stays silent", refused and not d()["buzzer"])
+    time.sleep(5)
+    record("S06: while a critical alert is open, the app cannot cut the alarm short, and the door buzzer keeps sounding",
+           critical["total"] > 0 and refused and d()["buzzer"], f"{critical['total']} open critical alerts")
+    record("S06: the alarm cannot be silenced while a critical alert is open", silence() == 409 and d()["buzzer"])
+    while critical["alerts"]:
+        for alert in critical["alerts"]:
+            call(f"{a.server}/api/alerts/{alert['id']}/ack", "POST", token=token)
+        critical = call(f"{a.server}/api/alerts/critical?limit=200", token=token)
+    code = silence()
+    off = wait_for(lambda: not d()["buzzer"] and state()["actuators"].get("buzzer") is False, 10)
+    record("S06: once the fire is out and the alerts are seen, the alarm can be silenced and the buzzer stops", code == 200 and bool(off),
+           f"HTTP {code}")
 
     bad = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(bad)} of {len(results)} checks passed.")

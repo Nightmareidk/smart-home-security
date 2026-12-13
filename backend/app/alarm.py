@@ -1,7 +1,7 @@
-"""When the alarm may be silenced. This is the only place with these rules.
+"""When the alarm sounds by itself, and when it may be silenced. This is the only place with these rules.
 
-Hub.set_actuator checks them just before it sends anything that stops the buzzer. JARVIS, the Silence alarm button and
-every direct request go through there, so none of them can skip the rules. There is no override.
+Hub.set_actuator checks the silence rules just before it sends anything that stops the buzzer. JARVIS, the Silence alarm
+button and every direct request go through there, so none of them can skip the rules. There is no override.
 
 Everything has to be confirmed as safe. Anything missing, old or unexpected means no. This is a student project, not a
 certified alarm: these rules can stop a mistake, but they cannot prove that the house is safe.
@@ -14,6 +14,42 @@ log = logging.getLogger("home.alarm")
 
 # The board with the flame and gas sensors, and the one with the buzzer.
 NEEDED_BOARDS = tuple(dict.fromkeys(board for board in (SENSOR_BOARD, DEVICE_BOARDS["buzzer"]) if board))
+
+# The buzzer on the door board is the house alarm (component list: "Alarm for intruders, fire and mold risk").
+# The board stops it by itself after this long at most (BUZZER_MAX_S in firmware/door-node/door_core.h).
+ALARM_SECONDS = 600
+# A mold risk is a warning, not an emergency: a short beep.
+WARNING_BEEP_SECONDS = 5
+
+
+def alarm_to_sound(alerts: list, tools: HouseTools, alarm_may_be_sounding: bool) -> dict | None:
+    """The buzzer command for alerts that were just raised by a LIVE message from the house, or None.
+
+    The Hub never calls this for a message that the broker had stored, so an old reading cannot sound anything.
+
+    Every critical alert sounds the alarm: a possible fire (flame sensor, gas sensor or camera), an unknown person while
+    security is armed, and failed door attempts while armed. Each new critical alert sounds it again. It stops after
+    ALARM_SECONDS, or when it is silenced, which the rules below only allow once everything is safe again.
+
+    A new mold-risk warning gives a short beep, but only if nothing louder can be sounding: the board stops the buzzer
+    at the end of the LAST "on" it was given, so a short beep during the alarm would end the alarm early.
+    """
+    if any(alert.severity == "critical" for alert in alerts):
+        return {"action": "on", "seconds": ALARM_SECONDS}
+    if not any(alert.type == "mold_risk" and alert.severity == "warning" for alert in alerts):
+        return None
+    buzzer = tools.get_device_status()["devices"]["buzzer"]
+    fire = tools.get_fire_and_gas_status()
+    try:
+        critical = tools.get_open_alerts()["critical"]
+    except Exception:
+        log.exception("Could not check the open alerts, so the mold beep was not sounded")
+        return None
+    if alarm_may_be_sounding or buzzer["state"] == "on" or buzzer["pending_command"] or critical \
+            or fire["flame"]["danger"] or fire["gas"]["danger"]:
+        log.info("Mold risk: no beep, because the alarm is or may be sounding")
+        return None
+    return {"action": "on", "seconds": WARNING_BEEP_SECONDS}
 
 
 def silence_problems(tools: HouseTools) -> list[dict[str, str]]:

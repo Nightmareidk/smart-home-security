@@ -146,12 +146,14 @@ def test_nothing_can_stop_the_alarm_when_it_is_not_safe(house, api, problem, way
     change(house)
     house.published.clear()
     rows, state = list(house.db._conn.iterdump()), house.hub.snapshot()
+    # A live danger has already sounded the alarm by itself (S06), so its "on" may be waiting for the board's answer.
+    pending = dict(house.hub.state.pending)
     response = WAYS[way](api)
     assert house.published == [], "something was sent"
     assert response.status_code == {"jarvis": 200, "silence": 409}.get(way, 403), response.text
     if way == "jarvis":
         assert response.json()["ok"] is False and response.json()["reply"].startswith("I have not done anything. ")
-    assert house.hub.state.pending == {}  # nothing is waiting for an answer
+    assert house.hub.state.pending == pending  # the refused request left nothing new waiting for an answer
     assert (list(house.db._conn.iterdump()), house.hub.snapshot()) == (rows, state)
 
 

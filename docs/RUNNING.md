@@ -40,6 +40,11 @@ interactive page at http://localhost:8000/docs.
 
 Tests: `.venv\Scripts\python -m pytest` (inside `backend`).
 
+Known limitation of the tests: run the whole `tests` folder. `tests/test_safety_api.py` run **on its own** fails (51
+of its 185 tests, `'State' object has no attribute 'llm'`), because it uses the app's language-model state that other
+test files set up first. It passes in the full run. This is a problem of the test file, not of the server, and it was
+already there before the changes of 13 December 2026 (checked on the earlier commit).
+
 ## 3. Pretend house
 
 ```powershell

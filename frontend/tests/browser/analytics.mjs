@@ -801,6 +801,52 @@ async function existingScreenChecks() {
     await page.untilText('Quick controls');
   });
 
+  await check('38 R14: every button, tab, choice and text box on every screen is at least 48 x 48 px', async () => {
+    // Measured as drawn, so padding and text count. Big areas such as a chart or the space beside a panel are fine.
+    // The on/off switches are NOT fixed (React Native's Switch: 40 x 20 px in a browser; its size on Android must be
+    // checked on the phone). They are listed on every run instead of being hidden.
+    const measure = `(() => {
+      const visible = [...document.querySelectorAll('#root *, [role="dialog"] *')].filter((e) => e.checkVisibility() && !e.closest('[aria-hidden="true"], [inert]'));
+      const targets = visible.filter((e) => e.matches('[role="button"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"], input, textarea'));
+      return [...new Set(targets)].map((e) => { const b = e.getBoundingClientRect(); return { role: e.getAttribute('role'), name: e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.textContent.trim().slice(0, 30), w: Math.round(b.width), h: Math.round(b.height) }; })
+        .filter((b) => b.w > 0 && b.h > 0 && (b.h < 47.5 || b.w < 47.5));
+    })()`;
+    const small = [];
+    try {
+      for (const width of [320, 390, 1280]) {
+        await page.size(width, 844);
+        await onHome();
+        for (const [screen, open] of [['Home', null], ['Security', 'Door activity'], ['Plants', 'Water now'], ['Jarvis', 'Message to Jarvis'], ['Alerts', null]]) {
+          if (open !== null || screen === 'Alerts') {
+            await page.click('tab', screen);
+            if (open) await page.untilText(open === 'Message to Jarvis' ? 'Jarvis' : open, 15_000);
+            await sleep(500);
+          }
+          small.push(...(await page.eval(measure)).map((b) => ({ width, screen, ...b })));
+        }
+        await page.click('tab', 'Jarvis');
+        await page.untilText('Message to Jarvis', 15_000).catch(() => {});
+        await page.click('button', 'Conversation history');
+        await page.untilText('+ New conversation');
+        await sleep(500);
+        small.push(...(await page.eval(measure)).map((b) => ({ width, screen: 'Conversations', ...b })));
+        for (const [pathname, text] of [['/lab', 'Lab result'], ['/settings', 'Test connection'], ['/analytics', 'Analytics']]) {
+          await page.goto(pathname);
+          await page.untilText(text, 15_000);
+          await sleep(500);
+          small.push(...(await page.eval(measure)).map((b) => ({ width, screen: pathname, ...b })));
+        }
+      }
+    } finally {
+      await page.size(390, 844);
+    }
+    const list = (items) => [...new Set(items.map((b) => `${b.screen}: "${b.name}" ${b.w}x${b.h}`))];
+    const switches = list(small.filter((b) => b.role === 'switch'));
+    if (switches.length) console.log(`      NOTE R14: on/off switches not changed (${switches.length}): ${switches.join('; ')}`);
+    const each = list(small.filter((b) => b.role !== 'switch'));
+    assert(each.length === 0, `too small to tap easily (${each.length}): ${each.join('; ')}`);
+  });
+
   await check('37 Settings: Test connection works', async () => {
     await onHome();
     await page.click('button', 'Settings');

@@ -374,7 +374,8 @@ def test_a_message_without_the_flame_sensor_does_not_clear_a_flame(full):
     assert full.say("is there a fire").text.startswith("Warning: the last flame reading showed danger")
     reply = full.say("silence the alarm")
     assert reply.ok is False and "flame or gas" in reply.text
-    assert full.sent("home/actuator/buzzer/command") == []
+    # Only the alarm that the live flame sounded by itself (S06): the refused request sent nothing.
+    assert full.sent("home/actuator/buzzer/command") == [{"action": "on", "seconds": 600}]
 
     full.message(FIRE, {"flame": False})
     assert full.say("silence the alarm").ok is True

@@ -258,8 +258,8 @@ export async function nluChecks(ctx) {
           await open('/jarvis');
           await type('How much moisture is there?');
           await see(MOISTURE_BACK);
-          // Only what this stage added (as in I21): the example chips under the chat are smaller than 48 px and scroll
-          // sideways on purpose, and were there before.
+          // Only what this stage added (as in I21): the example chips under the chat scroll sideways on purpose, and were
+          // there before (their size is checked by check 38).
           const buttons = await page.eval(`[...document.querySelectorAll('[role="button"]')]
             .filter((e) => (e.getAttribute('aria-label') || '').startsWith('Put in the message box: '))
             .map((e) => { const b = e.getBoundingClientRect(); return { label: e.getAttribute('aria-label'), left: b.left, right: b.right, height: b.height, width: innerWidth }; })`);

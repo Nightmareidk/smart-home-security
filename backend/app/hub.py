@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from .alarm import silence_problems
+from .alarm import ALARM_SECONDS, alarm_to_sound, silence_problems
 from .config import Settings
 from .db import Database, valid_metric
 from .history import HistoryReader
@@ -89,6 +89,7 @@ class Hub:
         self._last_stored: dict[str, tuple[float, float]] = {}  # when each metric was last saved, on both clocks
         self._saved_danger: dict[str, bool] = {}  # what is saved for each fire sensor
         self._saved_since_failure: set[str] = set()
+        self._alarm_sounded: float | None = None  # when this server last sounded the alarm (steady clock)
         self.state.armed = db.get_setting("armed", "0") == "1"
         self._restore_dangers()
 
@@ -230,6 +231,8 @@ class Hub:
             log.warning("Ignored invalid message on %s", topic)
             return
         await self._publish_alerts(alerts)
+        if not retained:  # a message the broker had stored can be old: it never sounds anything
+            self._sound_alarm(alerts)
         await self.broadcast_state()
 
     def _handle_access(self, data: dict, now: float) -> bool:
@@ -324,6 +327,22 @@ class Hub:
                 self.publish("home/jarvis/say", {"text": a.message})
             await self.broadcast({"type": "alert", "data": {**payload, "data": a.data, "acknowledged": False}})
 
+    def _sound_alarm(self, alerts: list[Alert]) -> None:
+        """Sounds the buzzer for alerts just raised by a live message, if alarm.py says so (S06)."""
+        if not alerts:
+            return
+        recent = self._alarm_sounded is not None and self.steady() - self._alarm_sounded < ALARM_SECONDS
+        command = alarm_to_sound(alerts, self.tools, recent)
+        if command is None:
+            return
+        if not self.publish("home/actuator/buzzer/command", command):
+            log.error("Could not sound the alarm: the broker is not reachable")
+            return
+        if command["seconds"] == ALARM_SECONDS:
+            self._alarm_sounded = self.steady()
+        self.state.pending["actuator/buzzer"] = Pending("on", self.now(), self.steady())
+        self.state.refused.pop("actuator/buzzer", None)
+
     async def tick(self) -> None:
         self._check_mold()
         # Without a message from the house, the app would not hear that the broker was lost.
@@ -393,11 +412,8 @@ class Hub:
             raise CommandFailed("Could not reach the house. Is the broker running?")
         self.state.pending["door"] = Pending(cmd.action, self.now(), self.steady())
         self.state.refused.pop("door", None)
-        if cmd.action == "unlock":
-            now = self.now()
-            self.db.add_access(now, "app", cmd.user, True)
-            if cmd.user:
-                self.state.mark_present(cmd.user, now)
+        # Nothing is saved here. The door board reports the unlock ("app" on home/door/access) once it has carried it
+        # out, and that report is what goes in the access log: once, and never for a command that did not reach it.
         return payload
 
     async def set_armed(self, armed: bool) -> bool:

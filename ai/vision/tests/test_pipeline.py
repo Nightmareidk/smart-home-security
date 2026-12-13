@@ -167,8 +167,8 @@ def test_old_pictures_are_removed_beyond_the_limit(tmp_path):
 
 
 def test_no_camera_program_can_open_the_door():
-    # Stage 3.1: face recognition says who is seen; it never asks the server to unlock (Stage 3.2 adds the
-    # server's own face-unlock setting, off by default).
+    # Stage 3.1: face recognition says who is seen; it never asks the server to unlock. Opening the door by face was
+    # removed: the server refuses it too (backend/app/hub.py, set_door).
     for folder in ("vision", "face"):
         for py in (AI / folder).glob("*.py"):
             text = py.read_text(encoding="utf-8")

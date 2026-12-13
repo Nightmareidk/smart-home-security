@@ -23,7 +23,7 @@ class DoorCommand(Strict):
     seconds: float | None = Field(default=None, gt=0, le=30)
     # Who is asking. Voice and face may never unlock the door (see hub.py); they may still lock it.
     source: Literal["app", "voice", "auto", "face"] = "app"
-    # Who opened it, if known, so the door log says who.
+    # Still accepted from older clients, but not used: the access log has what the door board reports (see hub.py).
     user: str | None = Field(default=None, min_length=1, max_length=40)
 
 

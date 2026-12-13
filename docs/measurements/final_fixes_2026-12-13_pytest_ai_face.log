@@ -1,0 +1,11 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>\ai\face
+plugins: anyio-4.16.0
+collected 37 items
+
+tests\test_enrol.py ...........                                          [ 29%]
+tests\test_face_logic.py ..........................                      [100%]
+
+============================= 37 passed in 1.15s ==============================
+exit 0

@@ -1,0 +1,8 @@
+﻿2026-12-13 14:03:28  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 69 to 70.
+2026-12-13 14:03:45  Microsoft-Windows-Kernel-Power  id 105  Power source change.
+2026-12-13 14:03:46  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 70 to 72.
+2026-12-13 14:03:51  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 72 to 73.
+2026-12-13 14:04:06  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 73 to 75.
+2026-12-13 14:05:07  Microsoft-Windows-Kernel-General  id 12  The operating system started at system time ‎2026‎-‎12‎-‎13T11:05:06.500000000Z.
+2026-12-13 14:05:09  Microsoft-Windows-Kernel-Power  id 41  The system has rebooted without cleanly shutting down first. This error could be caused if the system stopped responding, crashed, or lost power unexpectedly.
+2026-12-13 14:05:23  EventLog  id 6008  The previous system shutdown at 2:03:45 PM on ‎12/‎13/‎2026 was unexpected.

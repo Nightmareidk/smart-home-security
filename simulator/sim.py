@@ -190,6 +190,8 @@ class House:
         print(f"  door -> {'locked' if self.world.locked else 'UNLOCKED'}")
         self.send_door_state()
         if data["action"] == "unlock":
+            # Like the real door board (door_core.cpp): report the unlock, which is what the server saves in the access log.
+            self.door.send("home/door/access", {"method": "app", "success": True})
             # Like the real door board: lock again by itself after a few seconds.
             seconds = data.get("seconds")
             seconds = float(seconds) if isinstance(seconds, (int, float)) and 0 < seconds <= 30 else 5.0

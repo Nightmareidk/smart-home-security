@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.muted },
   knobOn: { backgroundColor: colors.accentText, marginLeft: 18 },
   choices: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
-  choice: { minHeight: 44, minWidth: 80, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  choice: { minHeight: 48, minWidth: 80, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   choiceOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   clear: { minHeight: 48, justifyContent: 'center' },
 });

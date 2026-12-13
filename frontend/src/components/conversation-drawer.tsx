@@ -87,7 +87,7 @@ export function ConversationDrawer({ api, current, onClose, onOpen, onNew }: Pro
                   </View>
                 ) : (
                   <>
-                    <Pressable onPress={() => open(c.id)} accessibilityRole="button" accessibilityLabel={`Open: ${c.title}`} style={{ minHeight: 44, justifyContent: 'center' }}>
+                    <Pressable onPress={() => open(c.id)} accessibilityRole="button" accessibilityLabel={`Open: ${c.title}`} style={{ minHeight: 48, justifyContent: 'center' }}>
                       <Text style={styles.itemTitle} numberOfLines={2}>
                         {c.title}
                       </Text>
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 13 },
   problem: { color: colors.danger, fontSize: 14 },
   row: { flexDirection: 'row', gap: space.md },
-  small: { minHeight: 44, minWidth: 64, justifyContent: 'center' },
-  input: { backgroundColor: colors.cardAlt, color: colors.text, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, borderWidth: 1, borderColor: colors.border },
+  small: { minHeight: 48, minWidth: 64, justifyContent: 'center' },
+  input: { minHeight: 48, backgroundColor: colors.cardAlt, color: colors.text, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, borderWidth: 1, borderColor: colors.border },
   clear: { minHeight: 48, justifyContent: 'center', alignItems: 'center' },
 });

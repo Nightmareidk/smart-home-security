@@ -50,6 +50,13 @@ Names: `light`, `growlight`, `pump`, `fan`, `humidifier`, `heater`, `buzzer`.
 | `home/actuator/<name>/state` | board | `{"on": true}` sent **retained** after every change, and when the board starts |
 
 The board does the switching and confirms with `state`. The server never assumes it worked.
+
+**The alarm (`buzzer`, on the door board).** The server sounds it by itself (`backend/app/alarm.py`): `{"action": "on", "seconds": 600}`
+for every critical alert from a live message (a possible fire from the flame sensor, gas sensor or camera; an unknown
+person, or failed door attempts, while security is armed), and `{"action": "on", "seconds": 5}` as a short beep for a
+new mold-risk warning when nothing louder can be sounding. The board stops at the end of the last `on` it was given, and
+never after more than 600 seconds. The app and JARVIS have no way to sound it (JARVIS does nothing for "turn on the
+alarm"); they can only ask to silence it, which the server allows only when everything is confirmed as safe.
 State messages are **retained**, so the server learns the current state straight away when it restarts.
 
 ## Door
@@ -58,7 +65,7 @@ State messages are **retained**, so the server learns the current state straight
 |---|---|---|
 | `home/door/command` | server | `{"action": "lock"}` or `{"action": "unlock", "seconds": 5}`. **For unlock, `seconds` is how long the door stays open. The board locks itself again after that time** (default 5, never more than 30), and reports `locked: true`. |
 | `home/door/state` | door | `{"locked": true}` sent **retained** after every change, and when the board starts |
-| `home/door/access` | door | `{"method": "fingerprint", "user": "sara", "success": true}` for every attempt. `method` is `fingerprint`, `keypad`, `face` or `app`. `user` is left out when unknown. |
+| `home/door/access` | door | `{"method": "fingerprint", "user": "sara", "success": true}` for every attempt. `method` is `fingerprint`, `keypad` or `app` (`app`: the board has carried out an unlock command from the server). `user` is left out when unknown. These reports are the access log: the server saves nothing when it sends an unlock. `face` is no longer sent by anything (opening by face was removed); the server still accepts it, so older records stay valid. |
 
 ## Camera and AI (the laptop sends these)
 

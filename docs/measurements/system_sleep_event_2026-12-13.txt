@@ -1,0 +1,10 @@
+﻿2026-12-13 13:52:48  Microsoft-Windows-Kernel-Power  id 105  Power source change.
+2026-12-13 13:52:50  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 65 to 66.
+2026-12-13 13:53:04  Microsoft-Windows-Kernel-Power  id 42  The system is entering sleep.
+2026-12-13 13:53:05  Microsoft-Windows-Kernel-Power  id 107  The system has resumed from sleep.
+2026-12-13 14:02:25  Microsoft-Windows-Kernel-General  id 1  The system time has changed to ‎2026‎-‎12‎-‎13T11:02:25.500000000Z from ‎2026‎-‎12‎-‎13T10:53:05.218180300Z. Time Delta: 560281 ms
+2026-12-13 14:02:25  Microsoft-Windows-Kernel-Power  id 131  Firmware S3 times. ResumeCount: 10, FullResume: 1391, AverageResume: 1397
+2026-12-13 14:02:25  Microsoft-Windows-Kernel-Power  id 130  Firmware S3 times. SuspendStart: 221385474, SuspendEnd: 221385476
+2026-12-13 14:02:27  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 66 to 67.
+2026-12-13 14:02:28  Microsoft-Windows-Kernel-Power  id 566  The system session has transitioned from 67 to 69.
+2026-12-13 14:02:29  Microsoft-Windows-Power-Troubleshooter  id 1  The system has returned from a low power state.
