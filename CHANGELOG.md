@@ -2,6 +2,11 @@
 
 How versions work is in `CONTRIBUTING.md`. Newest first.
 
+## Door safety fixes (13 December 2026)
+
+- **A face can no longer open the door through the server.** `POST /api/door` with `source: face` was still accepted when a name was given; it is now always refused (403). The voice refusal no longer suggests the face.
+- **One finger touch counts once** (door board). A held finger was read again and again, which filled the log and could start the lockout from a single wrong touch.
+
 ## Stage 3.1 (camera and face recognition)
 
 - **One camera program** (`ai/vision/main.py`): opens the camera once (webcam or ESP32-CAM stream), finds people

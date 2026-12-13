@@ -58,7 +58,7 @@ State messages are **retained**, so the server learns the current state straight
 |---|---|---|
 | `home/door/command` | server | `{"action": "lock"}` or `{"action": "unlock", "seconds": 5}`. **For unlock, `seconds` is how long the door stays open. The board locks itself again after that time** (default 5, never more than 30), and reports `locked: true`. |
 | `home/door/state` | door | `{"locked": true}` sent **retained** after every change, and when the board starts |
-| `home/door/access` | door | `{"method": "fingerprint", "user": "sara", "success": true}` for every attempt. `method` is `fingerprint`, `keypad`, `face` or `app`. `user` is left out when unknown. |
+| `home/door/access` | door | `{"method": "fingerprint", "user": "sara", "success": true}` for every attempt. `method` is `fingerprint`, `keypad` or `app`. `user` is left out when unknown. |
 
 ## Camera and AI (the laptop sends these)
 

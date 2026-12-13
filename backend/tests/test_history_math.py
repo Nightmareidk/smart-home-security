@@ -346,7 +346,7 @@ def test_door_access_events_never_name_anyone_and_are_not_openings(db, reader):
     assert "The last successful one was at 09:00." in text and "The last failed one was at 10:00." in text
     assert "physically opened" in text and "opened the door" not in text
     for name in ("sara", "omar", "Sara", "fingerprint"):
-        assert name not in text.replace("by fingerprint, keypad, face or the app", "")
+        assert name not in text.replace("by fingerprint, keypad or the app", "")
 
 
 # ---------------------------------------------------------------- periods and time zones

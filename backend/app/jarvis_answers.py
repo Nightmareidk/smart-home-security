@@ -531,7 +531,7 @@ STAT_WORDS = {"average": "average", "minimum": "lowest", "maximum": "highest", "
 NOT_A_MESSAGE_COUNT = "The server saves at most one reading every {s:g} seconds, so this is not the number of messages the sensor sent."
 NO_ALERT_PROOF = ("That does not prove that nothing happened: alerts are only raised while the server is running and the "
                   "sensors are reporting.")
-ACCESS_MEANING = ("A successful access event means the door was allowed to unlock (by fingerprint, keypad, face or the app). "
+ACCESS_MEANING = ("A successful access event means the door was allowed to unlock (by fingerprint, keypad or the app). "
                   "There is no sensor that shows whether the door was physically opened.")
 HISTORY_PERIODS = ("the last hour, the last 6, 12 or 24 hours, today, yesterday, the last 3 or 7 days, and since this "
                    "morning (from 06:00)")

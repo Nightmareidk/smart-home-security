@@ -97,11 +97,14 @@ static void networkTask(void *) {
 // ---- fingerprint ----------------------------------------------------------------------------------------------------
 static void pollFinger(DoorInputs &in) {
   if (!fingerOk) return;
-  if (finger.getImage() != FINGERPRINT_OK) return;  // no finger on the glass
+  static bool counted = false;  // one touch counts once: a held finger must not fill the log or start the lockout
+  uint8_t got = finger.getImage();
+  if (got == FINGERPRINT_NOFINGER) { counted = false; return; }
+  if (got != FINGERPRINT_OK || counted) return;
   if (finger.image2Tz() != FINGERPRINT_OK) return;  // a bad picture: ask the person to try again, say nothing
   uint8_t r = finger.fingerFastSearch();
-  if (r == FINGERPRINT_OK) { in.finger_event = FINGER_MATCH; in.finger_id = finger.fingerID; }
-  else if (r == FINGERPRINT_NOTFOUND) in.finger_event = FINGER_NO_MATCH;
+  if (r == FINGERPRINT_OK) { in.finger_event = FINGER_MATCH; in.finger_id = finger.fingerID; counted = true; }
+  else if (r == FINGERPRINT_NOTFOUND) { in.finger_event = FINGER_NO_MATCH; counted = true; }
 }
 
 void setup() {

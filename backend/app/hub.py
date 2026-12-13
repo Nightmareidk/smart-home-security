@@ -379,21 +379,21 @@ class Hub:
 
     def set_door(self, cmd: DoorCommand) -> dict:
         if cmd.action == "unlock" and cmd.source == "voice":
-            raise CommandRefused("The door cannot be unlocked by voice. Use the app, fingerprint, keypad or face.")
+            raise CommandRefused("The door cannot be unlocked by voice. Use the app, fingerprint or keypad.")
+        # A face never opens the door: a photo could pass as a person, so this is refused even with a name.
+        if cmd.action == "unlock" and cmd.source == "face":
+            raise CommandRefused("The door cannot be unlocked by face. Use the app, fingerprint or keypad.")
         payload: dict = {"action": cmd.action}
         if cmd.action == "unlock":
             # The board locks the door again by itself, so it is never left open.
             payload["seconds"] = cmd.seconds or DOOR_UNLOCK_DEFAULT_SECONDS
-        if cmd.action == "unlock" and cmd.source == "face" and not cmd.user:
-            raise CommandRefused("Face unlock needs the name of the person.")
         if not self.publish("home/door/command", payload):
             raise CommandFailed("Could not reach the house. Is the broker running?")
         self.state.pending["door"] = Pending(cmd.action, self.now(), self.steady())
         self.state.refused.pop("door", None)
         if cmd.action == "unlock":
             now = self.now()
-            method = "face" if cmd.source == "face" else "app"
-            self.db.add_access(now, method, cmd.user, True)
+            self.db.add_access(now, "app", cmd.user, True)
             if cmd.user:
                 self.state.mark_present(cmd.user, now)
         return payload

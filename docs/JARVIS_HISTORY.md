@@ -38,7 +38,7 @@ for the past), `backend/app/jarvis.py` (routing, two parts, fillers, guards), `b
 | Door lock state | **No** | latest in memory | Lock changes are not recorded, and there is no open/closed sensor |
 | Device on/off, security armed | **No** | latest in memory (`armed` in `settings`) | |
 | Alerts | Yes | `alerts`: time raised, type, severity, message, acknowledged **now** (0/1) | No time of acknowledgement is saved |
-| Door access | Yes | `access_log`: time, method (fingerprint, keypad, face, app), user name or none, success | Each check at the door, or an unlock from the app. Not a physical opening |
+| Door access | Yes | `access_log`: time, method (fingerprint, keypad, app), user name or none, success | Each check at the door, or an unlock from the app. Not a physical opening |
 | Who was home | No | in memory only | Never answered about the past |
 
 Times are saved as UTC seconds (REAL). Invalid readings are never saved (they are refused when they arrive); a saved

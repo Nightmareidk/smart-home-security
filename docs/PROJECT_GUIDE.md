@@ -139,7 +139,7 @@ Tests (run them after every change): `python -m pytest` in `backend/` (70), `ai/
 
 **Safety and design rules that must not be broken**
 
-- The door is **never unlocked by voice or typed text** (the server refuses it). Opening by face is **off by default**.
+- The door is **never unlocked by voice or typed text** (the server refuses it). A face **never** unlocks it (the server refuses that too).
 - The pump always has a time limit (10 s default, 60 s at most). Unlock always has a re-lock time.
 - Everything runs on low voltage. Fire tests use tiny, supervised flames only. Mold work uses only harmless,
   supervisor-approved molds in the lab. The product is not a certified smoke alarm and makes no health claim.
